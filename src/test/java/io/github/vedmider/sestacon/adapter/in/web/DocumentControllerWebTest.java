@@ -45,6 +45,9 @@ class DocumentControllerWebTest {
     private DocumentVersionUseCase versions;
 
     @MockBean
+    private io.github.vedmider.sestacon.domain.port.in.GetDocumentUseCase documents;
+
+    @MockBean
     private io.github.vedmider.sestacon.config.IngestProperties properties;
 
     @org.junit.jupiter.api.BeforeEach
@@ -188,6 +191,29 @@ class DocumentControllerWebTest {
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .get("/api/documents/{id}/version", "nope"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void getDocumentReturnsItsChunksAndPassesTheCallersRoles() throws Exception {
+        when(documents.get(org.mockito.ArgumentMatchers.eq("manual.pdf"), org.mockito.ArgumentMatchers.eq(List.of("engineering"))))
+                .thenReturn(java.util.Optional.of(new io.github.vedmider.sestacon.domain.model.DocumentContent(
+                        "manual.pdf", List.of(new io.github.vedmider.sestacon.domain.model.DocumentContent.Part("Ch1", "brake torque")))));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/documents/manual.pdf").header("X-Roles", "engineering"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documentId").value("manual.pdf"))
+                .andExpect(jsonPath("$.chunks[0].sectionPath").value("Ch1"))
+                .andExpect(jsonPath("$.chunks[0].content").value("brake torque"));
+    }
+
+    @Test
+    void getUnknownOrRestrictedDocumentIsA404WithNoDistinction() throws Exception {
+        when(documents.get(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(java.util.Optional.empty());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/documents/secret.pdf"))
                 .andExpect(status().isNotFound());
     }
 }

@@ -77,6 +77,19 @@ public class HybridPgDocumentStore implements DocumentStore {
     }
 
     @Override
+    public java.util.Optional<io.github.vedmider.sestacon.domain.model.DocumentContent> documentContent(
+            String documentId, List<String> roles) {
+        if (!isReadable(documentId, roles)) {
+            return java.util.Optional.empty();
+        }
+        List<io.github.vedmider.sestacon.domain.model.DocumentContent.Part> parts = jdbc.query(
+                "SELECT section_path, content FROM rag_chunks WHERE document_id = ? ORDER BY id",
+                (rs, i) -> new io.github.vedmider.sestacon.domain.model.DocumentContent.Part(
+                        rs.getString("section_path"), rs.getString("content")), documentId);
+        return java.util.Optional.of(new io.github.vedmider.sestacon.domain.model.DocumentContent(documentId, parts));
+    }
+
+    @Override
     public boolean isReadable(String documentId, List<String> roles) {
         String callerRoles = toPgArray(withPublic(roles));
         Integer total = jdbc.queryForObject(

@@ -51,6 +51,16 @@ public interface DocumentStore {
     int deleteByDocumentId(String documentId, List<String> roles);
 
     /**
+     * The whole document in ingestion order, all-or-nothing under RBAC: empty when the id is unknown OR any
+     * of its chunks is hidden from {@code roles} (so existence of a restricted document is never revealed).
+     * Stores that cannot read a document back return empty.
+     */
+    default java.util.Optional<io.github.vedmider.sestacon.domain.model.DocumentContent> documentContent(
+            String documentId, List<String> roles) {
+        return java.util.Optional.empty();
+    }
+
+    /**
      * Whether {@code roles} (plus {@code "public"}) may read document {@code documentId} as a whole:
      * true iff the document exists and <i>every</i> chunk is visible to the caller (same all-or-nothing
      * bar as delete). Used to ACL-gate whole-document metadata (e.g. version identity) so a restricted

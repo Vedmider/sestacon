@@ -41,14 +41,17 @@ public class DocumentController {
     private final IngestChunksUseCase ingestion;
     private final DeleteDocumentUseCase deletion;
     private final DocumentVersionUseCase versions;
+    private final io.github.vedmider.sestacon.domain.port.in.GetDocumentUseCase documents;
     private final io.github.vedmider.sestacon.config.IngestProperties properties;
 
     public DocumentController(IngestChunksUseCase ingestion, DeleteDocumentUseCase deletion,
                               DocumentVersionUseCase versions,
+                              io.github.vedmider.sestacon.domain.port.in.GetDocumentUseCase documents,
                               io.github.vedmider.sestacon.config.IngestProperties properties) {
         this.ingestion = ingestion;
         this.deletion = deletion;
         this.versions = versions;
+        this.documents = documents;
         this.properties = properties;
     }
 
@@ -103,6 +106,20 @@ public class DocumentController {
             @RequestHeader(value = "X-Roles", required = false) List<String> roles) {
         int deleted = deletion.delete(documentId, roles == null ? List.of() : roles);
         return ResponseEntity.ok(Map.of("documentId", documentId, "deleted", deleted));
+    }
+
+    @GetMapping("/{documentId}")
+    @Operation(summary = "Read a document",
+            description = "Returns every chunk of the document in ingestion order as {documentId, chunks[{sectionPath, "
+                    + "content}]}. ACL-gated all-or-nothing: 404 if the document is unknown OR the caller's X-Roles do "
+                    + "not cover all of it (a restricted document's existence is never revealed).")
+    public ResponseEntity<Map<String, Object>> get(
+            @PathVariable String documentId,
+            @RequestHeader(value = "X-Roles", required = false) String rolesHeader) {
+        var doc = documents.get(documentId, RoleHeader.parse(rolesHeader)).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "no document: " + documentId));
+        return ResponseEntity.ok(Map.of("documentId", doc.documentId(), "chunks", doc.parts().stream()
+                .map(p -> Map.of("sectionPath", p.sectionPath(), "content", p.content())).toList()));
     }
 
     @GetMapping("/{documentId}/version")

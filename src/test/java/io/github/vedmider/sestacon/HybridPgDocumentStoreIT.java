@@ -193,4 +193,34 @@ class HybridPgDocumentStoreIT {
         assertThat(store.sourceTokens("public-doc")).isEqualTo(io.github.vedmider.sestacon.application.TokenEstimate
                 .count("The quarterly revenue report mentions zorblax metrics."));
     }
+
+    @Test
+    void documentContentReturnsAllChunksInIngestionOrderForAReadableDocument() {
+        store.add(List.of(
+                new DocumentChunk("multi-doc", "intro", "first part", java.util.Map.of(), List.of(DocumentChunk.PUBLIC)),
+                new DocumentChunk("multi-doc", "details", "second part", java.util.Map.of(), List.of(DocumentChunk.PUBLIC))));
+
+        var content = store.documentContent("multi-doc", List.of()).orElseThrow();
+
+        assertThat(content.documentId()).isEqualTo("multi-doc");
+        assertThat(content.parts()).extracting(p -> p.sectionPath() + "=" + p.content())
+                .containsExactly("intro=first part", "details=second part");
+    }
+
+    @Test
+    void documentContentOfARestrictedOrUnknownDocumentIsIndistinguishablyEmpty() {
+        assertThat(store.documentContent("eng-doc", List.of())).isEmpty();
+        assertThat(store.documentContent("never-ingested", List.of())).isEmpty();
+        assertThat(store.documentContent("eng-doc", List.of("engineering"))).isPresent();
+    }
+
+    @Test
+    void documentContentIsAllOrNothingWhenOnlySomeChunksAreRestricted() {
+        store.add(List.of(
+                new DocumentChunk("mixed-doc", "open", "visible", java.util.Map.of(), List.of(DocumentChunk.PUBLIC)),
+                new DocumentChunk("mixed-doc", "closed", "secret", java.util.Map.of(), List.of("engineering"))));
+
+        assertThat(store.documentContent("mixed-doc", List.of())).isEmpty();
+        assertThat(store.documentContent("mixed-doc", List.of("engineering"))).isPresent();
+    }
 }
