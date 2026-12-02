@@ -138,7 +138,7 @@ class IndexEventsE2EIT {
                 + "\"billing:src/com/billing/Store.java:com.billing.Store\"}]}";
 
         assertThat(send(other).path("documentsMarked").asInt()).isZero();
-        assertThat(send(event(1, "f1", "s1", null, ",\"renamed\":[{\"from\":\"fx:src/fx/PgStore.java:fx.PgStore\","
+        assertThat(send(event(2, "f1", "s1", null, ",\"renamed\":[{\"from\":\"fx:src/fx/PgStore.java:fx.PgStore\","
                 + "\"to\":\"fx:src/fx/Store.java:fx.Store\"}]").replace("\"repoId\":\"r\"", "\"repoId\":\"fx\""))
                 .path("documentsMarked").asInt()).as("same repo marks it").isEqualTo(1);
     }

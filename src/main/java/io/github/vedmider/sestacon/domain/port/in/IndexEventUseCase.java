@@ -12,7 +12,12 @@ public interface IndexEventUseCase {
 
     record Event(long seq, String eventId, String type, String repoId, String snapshotId, String previousSnapshotId,
                  String revision, String previousRevision, List<Rename> renamed, List<String> removed,
-                 List<String> changed, boolean truncated) {
+                 List<String> changed, boolean truncated, String source) {
+
+        /** The emitting Dylext instance; missing or blank = the default source. */
+        public String sourceOrDefault() {
+            return source == null || source.isBlank() ? DriftStore.DEFAULT_SOURCE : source;
+        }
     }
 
     record Result(String eventId, String status, int documentsMarked, int linksRebound, boolean gap) {
@@ -20,7 +25,9 @@ public interface IndexEventUseCase {
 
     Result consume(Event event);
 
-    long lastSeq();
+    long lastSeq(String source);
+
+    Map<String, Long> sourceCursors();
 
     Map<String, DriftStore.Watermark> watermarks();
 }

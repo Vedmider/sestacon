@@ -1,6 +1,7 @@
 package io.github.vedmider.sestacon.adapter.in.web;
 
 import io.github.vedmider.sestacon.domain.port.in.IndexEventUseCase;
+import io.github.vedmider.sestacon.domain.port.out.DriftStore;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.LinkedHashMap;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -45,11 +47,14 @@ public class EventsController {
     }
 
     @GetMapping("/watermark")
-    @Operation(summary = "Reconciliation cursor", description = "lastSeq = highest processed event seq (the relay "
-            + "cursor) and the per-repo watermarks.")
-    public Map<String, Object> watermark() {
+    @Operation(summary = "Reconciliation cursor", description = "lastSeq = highest processed event seq of `source` "
+            + "(default dylext; the relay cursor), every source's cursor and the per-repo watermarks.")
+    public Map<String, Object> watermark(@RequestParam(value = "source", required = false) String source) {
+        String s = source == null || source.isBlank() ? DriftStore.DEFAULT_SOURCE : source;
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("lastSeq", events.lastSeq());
+        out.put("lastSeq", events.lastSeq(s));
+        out.put("source", s);
+        out.put("sources", events.sourceCursors());
         out.put("repos", events.watermarks());
         return out;
     }

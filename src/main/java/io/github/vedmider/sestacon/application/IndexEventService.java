@@ -36,7 +36,7 @@ public class IndexEventService implements IndexEventUseCase {
                 || !TYPE.equals(e.type())) {
             throw new IllegalArgumentException("event needs type " + TYPE + ", eventId, repoId, snapshotId, revision");
         }
-        if (!drift.recordEvent(e.eventId(), e.seq(), e.repoId())) {
+        if (!drift.recordEvent(e.sourceOrDefault(), e.eventId(), e.seq(), e.repoId())) {
             return new Result(e.eventId(), "duplicate", 0, 0, false);
         }
         boolean gap = drift.watermark(e.repoId())
@@ -100,8 +100,13 @@ public class IndexEventService implements IndexEventUseCase {
     }
 
     @Override
-    public long lastSeq() {
-        return drift.lastSeq();
+    public long lastSeq(String source) {
+        return drift.lastSeq(source == null || source.isBlank() ? DriftStore.DEFAULT_SOURCE : source);
+    }
+
+    @Override
+    public Map<String, Long> sourceCursors() {
+        return drift.sourceCursors();
     }
 
     @Override

@@ -19,9 +19,9 @@ public class PgDriftStore implements DriftStore {
     }
 
     @Override
-    public boolean recordEvent(String eventId, long seq, String repo) {
-        return jdbc.update("INSERT INTO inbox_events (event_id, seq, repo) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
-                eventId, seq, repo) == 1;
+    public boolean recordEvent(String source, String eventId, long seq, String repo) {
+        return jdbc.update("INSERT INTO inbox_events (source, event_id, seq, repo) VALUES (?, ?, ?, ?) "
+                + "ON CONFLICT DO NOTHING", source, eventId, seq, repo) == 1;
     }
 
     @Override
@@ -41,9 +41,20 @@ public class PgDriftStore implements DriftStore {
     }
 
     @Override
-    public long lastSeq() {
-        Long v = jdbc.queryForObject("SELECT COALESCE(max(seq), 0) FROM inbox_events", Long.class);
+    public long lastSeq(String source) {
+        Long v = jdbc.queryForObject("SELECT COALESCE(max(seq), 0) FROM inbox_events WHERE source = ?", Long.class,
+                source);
         return v == null ? 0 : v;
+    }
+
+    @Override
+    public Map<String, Long> sourceCursors() {
+        Map<String, Long> out = new LinkedHashMap<>();
+        jdbc.query("SELECT source, max(seq) AS s FROM inbox_events GROUP BY source ORDER BY source",
+                rs -> {
+                    out.put(rs.getString("source"), rs.getLong("s"));
+                });
+        return out;
     }
 
     @Override
