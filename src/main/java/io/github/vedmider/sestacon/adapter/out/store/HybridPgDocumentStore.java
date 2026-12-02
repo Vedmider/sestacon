@@ -144,6 +144,7 @@ public class HybridPgDocumentStore implements DocumentStore {
                 SELECT DISTINCT ON (document_id) document_id, metadata::text AS metadata FROM rag_chunks
                 WHERE allowed_roles && ?::text[]
                   AND COALESCE(metadata->>'approvalStatus', 'approved') = ANY(?::text[])
+                  AND COALESCE(metadata->>'corpus', 'knowledge') = 'knowledge'
                 ORDER BY document_id, id""",
                 (org.springframework.jdbc.core.RowCallbackHandler) rs ->
                         out.put(rs.getString("document_id"), fromJson(rs.getString("metadata"))),
@@ -239,8 +240,12 @@ public class HybridPgDocumentStore implements DocumentStore {
                 rest.getOrDefault(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.APPROVAL,
                         io.github.vedmider.sestacon.domain.model.KnowledgeLinks.APPROVED))));
         rest.remove(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.APPROVAL);
+        String corpus = rest.getOrDefault(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.CORPUS,
+                io.github.vedmider.sestacon.domain.model.KnowledgeLinks.KNOWLEDGE);
+        rest.remove(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.CORPUS);
         boolean filtered = !rest.isEmpty();
         String metaClause = " AND COALESCE(metadata->>'approvalStatus', 'approved') = ANY(?::text[])"
+                + " AND COALESCE(metadata->>'corpus', 'knowledge') = ?"
                 + (filtered ? " AND metadata @> ?::jsonb" : "");
         String metaJson = filtered ? metaToJson(rest) : null;
 
@@ -275,6 +280,7 @@ public class HybridPgDocumentStore implements DocumentStore {
         args.add(queryVector);
         args.add(callerRoles);
         args.add(statuses);
+        args.add(corpus);
         if (filtered) {
             args.add(metaJson);
         }
@@ -283,6 +289,7 @@ public class HybridPgDocumentStore implements DocumentStore {
         args.add(query);
         args.add(callerRoles);
         args.add(statuses);
+        args.add(corpus);
         if (filtered) {
             args.add(metaJson);
         }

@@ -158,4 +158,22 @@ class LifecycleE2EIT {
         assertThat(status(HttpMethod.POST, "/api/documents/secret.md/promote", "{}", "BOARD")).isEqualTo(200);
         assertThat(retrieved("zorblax secret v2", null)).isEmpty();
     }
+
+    @Test
+    void codeCorpusChunksStayOutOfKnowledgeRetrievalUnlessAskedFor() throws Exception {
+        approved("guide.md", "zorblax rotation guide for operators");
+        assertThat(status(HttpMethod.POST, "/api/documents", "[{\"documentId\":\"code:r:A.java:A#rotate()\","
+                + "\"content\":\"method A#rotate() | words: zorblax rotation\",\"metadata\":{\"corpus\":\"code\","
+                + "\"repoId\":\"r\",\"symbolId\":\"r:A.java:A#rotate()\"}}]", null)).isEqualTo(200);
+
+        assertThat(retrieved("zorblax rotation", null)).containsExactly("guide.md");
+        ResponseEntity<String> code = call(HttpMethod.POST, "/api/retrieve",
+                "{\"query\":\"zorblax rotation\",\"metadata\":{\"corpus\":\"code\",\"repoId\":\"r\"}}", null);
+        assertThat(JSON.readTree(code.getBody()).get(0).path("source").asText()).isEqualTo("code:r:A.java:A#rotate()");
+        JsonNode ctx = JSON.readTree(call(HttpMethod.POST, "/api/context/resolve",
+                "{\"taskIntent\":\"zorblax rotation\"}", null).getBody());
+        assertThat(ctx.path("sections")).extracting(n -> n.path("docId").asText()).containsExactly("guide.md");
+        assertThat(JSON.readTree(call(HttpMethod.GET, "/api/documents?approvalStatus=approved", null, null).getBody()))
+                .extracting(n -> n.path("documentId").asText()).containsExactly("guide.md");
+    }
 }

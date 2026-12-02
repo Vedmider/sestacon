@@ -17,6 +17,8 @@ public final class KnowledgeLinks {
     public static final String APPROVAL = "approvalStatus";
     public static final String DOC_TYPE = "knowledgeType";
     public static final String SUPERSEDES = "supersedes";
+    public static final String CORPUS = "corpus";
+    public static final String KNOWLEDGE = "knowledge";
     public static final String STALENESS = "stalenessStatus";
     public static final String STALE_REASON = "staleReason";
     public static final String POTENTIALLY_STALE = "potentially_stale";   // "docType" is the derived file type
