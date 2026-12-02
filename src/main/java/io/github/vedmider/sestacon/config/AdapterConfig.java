@@ -100,6 +100,12 @@ public class AdapterConfig {
     }
 
     @Bean
+    @ConditionalOnMissingBean(io.github.vedmider.sestacon.domain.port.out.DriftStore.class)
+    io.github.vedmider.sestacon.domain.port.out.DriftStore driftStore(JdbcTemplate jdbcTemplate) {
+        return new io.github.vedmider.sestacon.adapter.out.store.PgDriftStore(jdbcTemplate);
+    }
+
+    @Bean
     @ConditionalOnMissingBean(DocumentVersionStore.class)
     DocumentVersionStore documentVersionStore(JdbcTemplate jdbcTemplate) {
         return new PgDocumentVersionStore(jdbcTemplate);

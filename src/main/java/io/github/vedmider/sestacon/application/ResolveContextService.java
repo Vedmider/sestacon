@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 public class ResolveContextService implements ResolveContextUseCase {
 
     static final String UNVERIFIED = "staleness_unverified";
-    static final String NO_DRIFT = "drift_reconciliation_not_enabled";
+    static final String FRESH = "fresh";
     private static final int DEFAULT_BUDGET = 2000;
     private static final int MAX_BUDGET = 20000;
     private static final int INTENT_TOP_K = 10;
@@ -28,11 +28,39 @@ public class ResolveContextService implements ResolveContextUseCase {
     private final DocumentStore store;
     private final DocumentVersionStore versions;
     private final RetrieveUseCase retrieve;
+    private final io.github.vedmider.sestacon.domain.port.out.DriftStore drift;
 
-    public ResolveContextService(DocumentStore store, DocumentVersionStore versions, RetrieveUseCase retrieve) {
+    public ResolveContextService(DocumentStore store, DocumentVersionStore versions, RetrieveUseCase retrieve,
+                                 io.github.vedmider.sestacon.domain.port.out.DriftStore drift) {
         this.store = store;
         this.versions = versions;
         this.retrieve = retrieve;
+        this.drift = drift;
+    }
+
+    /** Per-section staleness (S4.8): marked stale, else fresh for a linked doc of a reconciled repo. */
+    private String[] staleness(Map<String, Object> m, String repoState) {
+        if (KnowledgeLinks.POTENTIALLY_STALE.equals(m.get(KnowledgeLinks.STALENESS))) {
+            Object reason = m.get(KnowledgeLinks.STALE_REASON);
+            return new String[] {KnowledgeLinks.POTENTIALLY_STALE, reason == null ? null : String.valueOf(reason)};
+        }
+        boolean linked = !KnowledgeLinks.list(m, KnowledgeLinks.SYMBOLS).isEmpty()
+                || !KnowledgeLinks.list(m, KnowledgeLinks.PATHS).isEmpty();
+        if (!linked) {
+            return new String[] {UNVERIFIED, "no_code_links"};
+        }
+        return repoState == null ? new String[] {FRESH, null} : new String[] {UNVERIFIED, repoState};
+    }
+
+    private String repoState(String repoId) {
+        if (repoId == null || repoId.isBlank()) {
+            return "repo_not_reconciled";
+        }
+        var w = drift.watermark(repoId);
+        if (w.isEmpty()) {
+            return "repo_not_reconciled";
+        }
+        return w.get().gap() ? "snapshot_gap" : null;   // null = reconciled, no gap
     }
 
     private record Candidate(String docId, String matchedBy, String sectionPath, String text, double score) {
@@ -84,9 +112,11 @@ public class ResolveContextService implements ResolveContextUseCase {
             }
         }
 
+        String repoState = repoState(request.repoId());
         Set<String> seen = new HashSet<>();
-        Map<String, String> docVersions = new LinkedHashMap<>();
         List<Section> sections = new ArrayList<>();
+        String worst = FRESH;
+        Map<String, String> docVersions = new LinkedHashMap<>();
         int used = 0;
         int omitted = 0;
         for (Candidate c : ranked) {
@@ -103,11 +133,20 @@ public class ResolveContextService implements ResolveContextUseCase {
             String version = docVersions.computeIfAbsent(c.docId(), id -> versions.find(id)
                     .map(v -> v.docHash().substring(0, Math.min(12, v.docHash().length()))).orElse(null));
             Object type = m.get(KnowledgeLinks.DOC_TYPE);
+            String[] st = staleness(m, repoState);
+            worst = worse(worst, st[0]);
             sections.add(new Section(c.docId(), version, KnowledgeLinks.approval(m), type == null ? null
-                    : String.valueOf(type), UNVERIFIED, NO_DRIFT, c.matchedBy(), c.docId(), c.sectionPath(),
+                    : String.valueOf(type), st[0], st[1], c.matchedBy(), c.docId(), c.sectionPath(),
                     c.text(), c.score()));
         }
-        return new Response(request.repoId(), request.revision(), sections, omitted, UNVERIFIED);
+        return new Response(request.repoId(), request.revision(), sections, omitted,
+                sections.isEmpty() ? UNVERIFIED : worst);
+    }
+
+    private static final List<String> ORDER = List.of(FRESH, UNVERIFIED, KnowledgeLinks.POTENTIALLY_STALE);
+
+    private static String worse(String a, String b) {
+        return ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a;
     }
 
     private static boolean matches(String kind, Map<String, Object> meta, List<String> symbols, List<String> paths) {

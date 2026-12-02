@@ -16,7 +16,10 @@ public final class KnowledgeLinks {
     public static final String PATHS = "paths";
     public static final String APPROVAL = "approvalStatus";
     public static final String DOC_TYPE = "knowledgeType";
-    public static final String SUPERSEDES = "supersedes";   // "docType" is the derived file type
+    public static final String SUPERSEDES = "supersedes";
+    public static final String STALENESS = "stalenessStatus";
+    public static final String STALE_REASON = "staleReason";
+    public static final String POTENTIALLY_STALE = "potentially_stale";   // "docType" is the derived file type
     public static final String APPROVED = "approved";
     public static final String WORKING = "working";
     public static final String HISTORICAL = "historical";

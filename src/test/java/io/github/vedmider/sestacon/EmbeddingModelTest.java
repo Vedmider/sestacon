@@ -34,6 +34,9 @@ class EmbeddingModelTest {
     private DocumentStore documentStore;
     @MockBean
     private DocumentVersionStore documentVersionStore;
+
+    @MockBean
+    private io.github.vedmider.sestacon.domain.port.out.DriftStore driftStore;
     @MockBean
     private AnswerCache answerCache;
 

@@ -97,6 +97,23 @@ public class HybridPgDocumentStore implements DocumentStore {
     }
 
     @Override
+    public java.util.Map<String, java.util.Map<String, Object>> symbolLinkedDocumentsForReconciliation() {
+        java.util.Map<String, java.util.Map<String, Object>> out = new java.util.LinkedHashMap<>();
+        jdbc.query("""
+                SELECT DISTINCT ON (document_id) document_id, metadata::text AS metadata FROM rag_chunks
+                WHERE metadata ?? 'symbols' ORDER BY document_id, id""",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs ->
+                        out.put(rs.getString("document_id"), fromJson(rs.getString("metadata"))));
+        return out;
+    }
+
+    @Override
+    public int mergeMetadata(String documentId, java.util.Map<String, Object> values) {
+        return jdbc.update("UPDATE rag_chunks SET metadata = metadata || ?::jsonb WHERE document_id = ?",
+                toJson(values), documentId);
+    }
+
+    @Override
     public List<String> aclOf(String documentId) {
         return jdbc.queryForList("""
                 SELECT DISTINCT unnest(allowed_roles) FROM rag_chunks WHERE document_id = ? ORDER BY 1""",

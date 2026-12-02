@@ -137,7 +137,7 @@ class ResolveContextE2EIT {
         assertThat(first.path("approvalStatus").asText()).isEqualTo("approved");
         assertThat(first.path("docType").asText()).isEqualTo("adr");
         assertThat(first.path("stalenessStatus").asText()).isEqualTo("staleness_unverified");
-        assertThat(first.path("staleReason").asText()).isEqualTo("drift_reconciliation_not_enabled");
+        assertThat(first.path("staleReason").asText()).isEqualTo("repo_not_reconciled");
         assertThat(bySymbol.path("stalenessStatus").asText()).isEqualTo("staleness_unverified");
 
         JsonNode byFullId = resolve("{\"targetSymbols\":[\"dylext:src/main/java/x/ResponseCache.java:x.ResponseCache\"]}",

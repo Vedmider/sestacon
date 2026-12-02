@@ -100,6 +100,16 @@ public interface DocumentStore {
         return java.util.Map.of();
     }
 
+    /** First-chunk metadata of every document with symbol links, ignoring RBAC: system reconciliation only (S4.8). */
+    default java.util.Map<String, java.util.Map<String, Object>> symbolLinkedDocumentsForReconciliation() {
+        return java.util.Map.of();
+    }
+
+    /** Merges {@code values} into the metadata of every chunk of a document (S4.8). */
+    default int mergeMetadata(String documentId, java.util.Map<String, Object> values) {
+        return 0;
+    }
+
     /** Distinct ACL tags over a document's chunks (S4.7). */
     default List<String> aclOf(String documentId) {
         return List.of();
