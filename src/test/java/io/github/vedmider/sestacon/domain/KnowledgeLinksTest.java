@@ -25,9 +25,9 @@ class KnowledgeLinksTest {
     @Test
     void symbolsMatchByIdOrSimpleNameAndPathsByGlob() {
         assertThat(KnowledgeLinks.simpleName("dylext:src/a/B.java:a.B#run(String)")).isEqualTo("run");
-        assertThat(KnowledgeLinks.symbolMatches("dylext:src/a/B.java:a.B", "B")).isTrue();
-        assertThat(KnowledgeLinks.symbolMatches("repo://dylext/src/a/B.java#a.B", "a.B")).isTrue();
-        assertThat(KnowledgeLinks.symbolMatches("a.B", "a.C")).isFalse();
+        assertThat(KnowledgeLinks.symbolMatches("dylext:src/a/B.java:a.B", "B", null)).isTrue();
+        assertThat(KnowledgeLinks.symbolMatches("repo://dylext/src/a/B.java#a.B", "a.B", null)).isTrue();
+        assertThat(KnowledgeLinks.symbolMatches("a.B", "a.C", null)).isFalse();
         assertThat(KnowledgeLinks.pathMatches("**/*.sql", "q.sql")).isTrue();
         assertThat(KnowledgeLinks.pathMatches("src/**/web/**", "src/x/web/C.java")).isTrue();
         assertThat(KnowledgeLinks.pathMatches("src/**/web/**", "src/x/api/C.java")).isFalse();

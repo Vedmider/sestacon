@@ -51,14 +51,14 @@ public class IndexEventService implements IndexEventUseCase {
             for (Rename r : e.renamed() == null ? List.<Rename>of() : e.renamed()) {
                 for (int i = 0; i < updated.size(); i++) {
                     String link = updated.get(i);
-                    if (r.from() != null && r.to() != null && KnowledgeLinks.symbolMatches(link, r.from())) {
+                    if (r.from() != null && r.to() != null && KnowledgeLinks.symbolMatches(link, r.from(), e.repoId())) {
                         updated.set(i, rebind(link, r.from(), r.to()));
                         reasons.add("symbol renamed: " + r.from() + " -> " + r.to());
                     }
                 }
             }
-            reasons.addAll(hits(links, e.removed(), "symbol removed: "));
-            reasons.addAll(hits(links, e.changed(), "symbol changed: "));
+            reasons.addAll(hits(links, e.removed(), e.repoId(), "symbol removed: "));
+            reasons.addAll(hits(links, e.changed(), e.repoId(), "symbol changed: "));
             if (e.truncated() && links.stream().anyMatch(l -> l.startsWith(e.repoId() + ":")
                     || l.startsWith("repo://" + e.repoId() + "/"))) {
                 reasons.add("change set truncated");
@@ -89,10 +89,10 @@ public class IndexEventService implements IndexEventUseCase {
         return link.equals(from) || !bare ? to : KnowledgeLinks.simpleName(to);
     }
 
-    private static List<String> hits(List<String> links, List<String> ids, String prefix) {
+    private static List<String> hits(List<String> links, List<String> ids, String repo, String prefix) {
         List<String> out = new ArrayList<>();
         for (String id : ids == null ? List.<String>of() : ids) {
-            if (id != null && links.stream().anyMatch(l -> KnowledgeLinks.symbolMatches(l, id))) {
+            if (id != null && links.stream().anyMatch(l -> KnowledgeLinks.symbolMatches(l, id, repo))) {
                 out.add(prefix + id);
             }
         }

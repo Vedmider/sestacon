@@ -89,7 +89,7 @@ public class ResolveContextService implements ResolveContextUseCase {
             meta.putAll(linked);
             for (String match : List.of("symbol", "path")) {
                 for (Map.Entry<String, Map<String, Object>> e : linked.entrySet()) {
-                    if (!allowed.contains(KnowledgeLinks.approval(e.getValue())) || !matches(match, e.getValue(),
+                    if (!allowed.contains(KnowledgeLinks.approval(e.getValue())) || !matches(match, e.getValue(), request.repoId(),
                             symbols, paths)) {
                         continue;
                     }
@@ -149,10 +149,11 @@ public class ResolveContextService implements ResolveContextUseCase {
         return ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a;
     }
 
-    private static boolean matches(String kind, Map<String, Object> meta, List<String> symbols, List<String> paths) {
+    private static boolean matches(String kind, Map<String, Object> meta, String repoId, List<String> symbols,
+                                   List<String> paths) {
         if (kind.equals("symbol")) {
             List<String> linked = KnowledgeLinks.list(meta, KnowledgeLinks.SYMBOLS);
-            return symbols.stream().anyMatch(t -> linked.stream().anyMatch(l -> KnowledgeLinks.symbolMatches(l, t)));
+            return symbols.stream().anyMatch(t -> linked.stream().anyMatch(l -> KnowledgeLinks.symbolMatches(l, t, repoId)));
         }
         List<String> globs = KnowledgeLinks.list(meta, KnowledgeLinks.PATHS);
         return paths.stream().anyMatch(p -> globs.stream().anyMatch(g -> KnowledgeLinks.pathMatches(g, p)));

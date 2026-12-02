@@ -130,6 +130,20 @@ class IndexEventsE2EIT {
     }
 
     @Test
+    void aRenameInAnotherRepoDoesNotMarkTheDocStale() throws Exception {
+        doc("fx.md", "fx:src/fx/PgStore.java:fx.PgStore");
+        String other = "{\"seq\":1,\"eventId\":\"b1\",\"type\":\"repo.index.updated\",\"repoId\":\"billing\","
+                + "\"snapshotId\":\"b1\",\"previousSnapshotId\":null,\"revision\":\"rev-b1\",\"renamed\":[{\"from\":"
+                + "\"billing:src/com/billing/PgStore.java:com.billing.PgStore\",\"to\":"
+                + "\"billing:src/com/billing/Store.java:com.billing.Store\"}]}";
+
+        assertThat(send(other).path("documentsMarked").asInt()).isZero();
+        assertThat(send(event(1, "f1", "s1", null, ",\"renamed\":[{\"from\":\"fx:src/fx/PgStore.java:fx.PgStore\","
+                + "\"to\":\"fx:src/fx/Store.java:fx.Store\"}]").replace("\"repoId\":\"r\"", "\"repoId\":\"fx\""))
+                .path("documentsMarked").asInt()).as("same repo marks it").isEqualTo(1);
+    }
+
+    @Test
     void aSkippedEventIsAGapUntilAContinuousEventArrivesAndAuthIsRequired() throws Exception {
         doc("d.md", "r:src/p/U.java:p.U#run()");
         send(event(1, "g1", "s1", null, ""));

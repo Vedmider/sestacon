@@ -85,8 +85,58 @@ public final class KnowledgeLinks {
         return s.substring(cut + 1);
     }
 
-    public static boolean symbolMatches(String linked, String target) {
-        return linked.equals(target) || simpleName(linked).equals(simpleName(target));
+    public record Ref(String repo, String qualified, String simple) {
+    }
+
+    /** Splits a link or target into (repo, qualified name without params, simple name); see S5.2. */
+    public static Ref parse(String link) {
+        String s = link.strip();
+        String repo = null;
+        String path;
+        if (s.startsWith("repo://")) {
+            String rest = s.substring("repo://".length());
+            int slash = rest.indexOf('/');
+            int hash = rest.indexOf('#');
+            repo = slash > 0 ? rest.substring(0, slash) : null;
+            path = hash >= 0 ? rest.substring(hash + 1) : null;
+        } else {
+            String[] parts = s.split(":", 3);
+            if (parts.length == 3) {
+                repo = parts[0];
+                path = parts[2];
+            } else {
+                path = s;
+            }
+        }
+        String qualified = path == null ? null : stripParams(path);
+        String simple = simpleName(s);
+        boolean bare = repo == null && qualified != null && qualified.equals(simple);
+        return new Ref(repo, bare ? null : qualified, simple);
+    }
+
+    private static String stripParams(String s) {
+        int paren = s.indexOf('(');
+        return paren >= 0 ? s.substring(0, paren) : s;
+    }
+
+    public static boolean symbolMatches(String linked, String target, String defaultRepo) {
+        if (linked.equals(target)) {
+            return true;
+        }
+        Ref l = parse(linked);
+        Ref t = parse(target);
+        String targetRepo = t.repo() != null ? t.repo() : defaultRepo;
+        if (l.repo() != null && targetRepo != null && !l.repo().equals(targetRepo)) {
+            return false;
+        }
+        if (l.qualified() == null || t.qualified() == null) {
+            return l.simple().equals(t.simple());
+        }
+        return endsAtBoundary(l.qualified(), t.qualified()) || endsAtBoundary(t.qualified(), l.qualified());
+    }
+
+    private static boolean endsAtBoundary(String full, String suffix) {
+        return full.equals(suffix) || full.endsWith(suffix) && full.charAt(full.length() - suffix.length() - 1) == '.';
     }
 
     public static boolean pathMatches(String glob, String path) {

@@ -146,6 +146,19 @@ class ResolveContextE2EIT {
     }
 
     @Test
+    void aLinkToAnotherReposSameNamedTypeIsNotReturned() throws Exception {
+        ingest("billing.md", "# Billing store\nNever call it from the request thread.", null,
+                "symbols", "billing:src/com/billing/PgStore.java:com.billing.PgStore");
+        ingest("fx.md", "# Fx store\nCounts keys.", null, "symbols", "fx:src/fx/PgStore.java:fx.PgStore");
+
+        JsonNode r = resolve("{\"repoId\":\"fx\",\"targetSymbols\":[\"fx:src/fx/PgStore.java:fx.PgStore\"]}", null);
+        JsonNode bare = resolve("{\"repoId\":\"fx\",\"targetSymbols\":[\"PgStore\"]}", null);
+
+        assertThat(docs(r)).containsExactly("fx.md/symbol");
+        assertThat(docs(bare)).containsExactly("fx.md/symbol");
+    }
+
+    @Test
     void draftsHistoricalAndRestrictedDocumentsAreFiltered() throws Exception {
         ingest("draft.md", "# Draft\nproposal text", null, "paths", "**/*.java", "approvalStatus", "working");
         ingest("old.md", "# Old\nold text", null, "paths", "**/*.java", "approvalStatus", "historical");
