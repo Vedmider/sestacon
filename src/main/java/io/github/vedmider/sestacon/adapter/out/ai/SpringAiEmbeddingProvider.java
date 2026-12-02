@@ -18,6 +18,11 @@ public class SpringAiEmbeddingProvider implements EmbeddingProvider {
     }
 
     @Override
+    public java.util.List<float[]> embedAll(java.util.List<String> texts) {
+        return embeddingModel.embed(texts);
+    }
+
+    @Override
     public int dimensions() {
         return embeddingModel.dimensions();
     }
