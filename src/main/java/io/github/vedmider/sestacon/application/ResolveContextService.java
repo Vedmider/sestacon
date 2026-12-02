@@ -72,7 +72,8 @@ public class ResolveContextService implements ResolveContextUseCase {
             }
         }
         if (intent != null) {
-            List<RetrievedChunk> hits = retrieve.retrieve(intent, INTENT_TOP_K, roles);
+            List<RetrievedChunk> hits = retrieve.retrieve(intent, INTENT_TOP_K, roles,
+                    Map.of(KnowledgeLinks.APPROVAL, String.join(",", allowed)));
             List<String> missing = hits.stream().map(RetrievedChunk::source).filter(d -> !meta.containsKey(d))
                     .distinct().toList();
             meta.putAll(store.documentMetadata(missing));

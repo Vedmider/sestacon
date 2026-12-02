@@ -100,6 +100,22 @@ public interface DocumentStore {
         return java.util.Map.of();
     }
 
+    /** Distinct ACL tags over a document's chunks (S4.7). */
+    default List<String> aclOf(String documentId) {
+        return List.of();
+    }
+
+    /** Sets approvalStatus on every chunk; DeleteNotPermittedException when roles do not cover all of them (S4.7). */
+    default int updateApproval(String documentId, String status, List<String> roles) {
+        throw new UnsupportedOperationException("approval lifecycle needs the hybrid store");
+    }
+
+    /** First-chunk metadata of fully readable documents whose status is in {@code statuses} (S4.7). */
+    default java.util.Map<String, java.util.Map<String, Object>> listDocuments(List<String> statuses,
+                                                                            List<String> roles) {
+        return java.util.Map.of();
+    }
+
     /** The chunks of a document readable by roles, in document order (S4.6). */
     default List<io.github.vedmider.sestacon.domain.model.DocumentContent.Part> readableParts(String documentId,
                                                                                         List<String> roles) {

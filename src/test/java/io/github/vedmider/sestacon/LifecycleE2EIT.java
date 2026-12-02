@@ -1,0 +1,161 @@
+package io.github.vedmider.sestacon;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.vedmider.sestacon.domain.port.out.ChatProvider;
+import io.github.vedmider.sestacon.support.DeterministicEmbeddingModel;
+import io.github.vedmider.sestacon.support.FakeChatProvider;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Authored from dylext specs/S4.7-knowledge-lifecycle.md: drafts, promotion and default visibility over HTTP. */
+@Testcontainers
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "app.retrieval.mode=hybrid",
+        "app.ingest.contextual=false",
+        "spring.ai.vectorstore.pgvector.dimensions=384",
+        "spring.autoconfigure.exclude=org.springframework.ai.model.transformers.autoconfigure.TransformersEmbeddingModelAutoConfiguration"
+})
+class LifecycleE2EIT {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(
+            DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
+
+    @TestConfiguration
+    static class TestBeans {
+        @Bean
+        EmbeddingModel embeddingModel() {
+            return new DeterministicEmbeddingModel(384);
+        }
+
+        @Bean
+        ChatProvider chatProvider() {
+            return new FakeChatProvider("ok");
+        }
+    }
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    @Autowired
+    private TestRestTemplate rest;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @BeforeEach
+    void clean() {
+        jdbc.execute("TRUNCATE TABLE rag_chunks");
+        jdbc.execute("TRUNCATE TABLE rag_documents CASCADE");
+    }
+
+    private static HttpHeaders headers(MediaType type, String roles) {
+        HttpHeaders h = new HttpHeaders();
+        h.setContentType(type);
+        if (roles != null) {
+            h.add("X-Roles", roles);
+        }
+        return h;
+    }
+
+    private ResponseEntity<String> call(HttpMethod m, String path, String body, String roles) {
+        return rest.exchange(path, m, new HttpEntity<>(body, headers(MediaType.APPLICATION_JSON, roles)), String.class);
+    }
+
+    private int status(HttpMethod m, String path, String body, String roles) {
+        return call(m, path, body, roles).getStatusCode().value();
+    }
+
+    private List<String> retrieved(String query, String approval) throws Exception {
+        String meta = approval == null ? "" : ",\"metadata\":{\"approvalStatus\":\"" + approval + "\"}";
+        ResponseEntity<String> r = call(HttpMethod.POST, "/api/retrieve", "{\"query\":\"" + query + "\"" + meta + "}",
+                null);
+        List<String> out = new ArrayList<>();
+        JSON.readTree(r.getBody()).forEach(n -> out.add(n.path("source").asText()));
+        return out;
+    }
+
+    private void approved(String id, String text) {
+        assertThat(status(HttpMethod.POST, "/api/documents", "[{\"documentId\":\"" + id + "\",\"content\":\""
+                + text + "\"}]", null)).isEqualTo(200);
+    }
+
+    @Test
+    void aDraftIsHiddenByDefaultUpdatableAndPromotionSupersedesTheOldDecision() throws Exception {
+        approved("adr-1.md", "zorblax caching uses redis");
+        assertThat(status(HttpMethod.POST, "/api/documents/adr-2.md/working",
+                "{\"content\":\"# ADR 2\\nzorblax caching uses caffeine\",\"supersedes\":\"adr-1.md\","
+                        + "\"symbols\":[\"ResponseCache\"]}", null)).isEqualTo(200);
+
+        assertThat(retrieved("zorblax caching", null)).containsExactly("adr-1.md");
+        assertThat(retrieved("zorblax caching", "approved,working")).contains("adr-1.md", "adr-2.md");
+        JsonNode ctx = JSON.readTree(call(HttpMethod.POST, "/api/context/resolve",
+                "{\"targetSymbols\":[\"ResponseCache\"]}", null).getBody());
+        assertThat(ctx.path("sections").size()).isZero();
+
+        assertThat(status(HttpMethod.PUT, "/api/documents/adr-2.md/working",
+                "{\"content\":\"# ADR 2\\nzorblax caching uses caffeine with ttl\",\"supersedes\":\"adr-1.md\"}",
+                null)).isEqualTo(200);
+        assertThat(status(HttpMethod.POST, "/api/documents/adr-2.md/working", "{\"content\":\"x\"}", null))
+                .isEqualTo(409);
+        assertThat(status(HttpMethod.PUT, "/api/documents/adr-1.md/working", "{\"content\":\"x\"}", null))
+                .isEqualTo(409);
+
+        JsonNode t = JSON.readTree(call(HttpMethod.POST, "/api/documents/adr-2.md/promote", "{}", null).getBody());
+        assertThat(t.path("from").asText()).isEqualTo("working");
+        assertThat(t.path("to").asText()).isEqualTo("approved");
+        assertThat(t.path("superseded").asText()).isEqualTo("adr-1.md");
+        assertThat(retrieved("zorblax caching", null)).containsExactly("adr-2.md");
+        assertThat(retrieved("zorblax caching", "historical")).containsExactly("adr-1.md");
+        assertThat(JSON.readTree(call(HttpMethod.GET, "/api/documents?approvalStatus=historical", null, null)
+                .getBody()).get(0).path("documentId").asText()).isEqualTo("adr-1.md");
+    }
+
+    @Test
+    void transitionsAreConstrainedAndRestrictedDocsAreOpaque() throws Exception {
+        approved("std.md", "zorblax standard text");
+        assertThat(status(HttpMethod.POST, "/api/documents/std.md/promote", "{\"to\":\"historical\"}", null))
+                .isEqualTo(200);
+        assertThat(retrieved("zorblax standard", null)).isEmpty();
+        assertThat(status(HttpMethod.POST, "/api/documents/std.md/promote", "{\"to\":\"approved\"}", null))
+                .isEqualTo(409);
+        assertThat(status(HttpMethod.POST, "/api/documents/none.md/promote", "{}", null)).isEqualTo(404);
+
+        assertThat(status(HttpMethod.POST, "/api/documents/secret.md/working",
+                "{\"content\":\"# S\\nzorblax secret\",\"aclTags\":[\"BOARD\"]}", "BOARD")).isEqualTo(200);
+        assertThat(status(HttpMethod.POST, "/api/documents/secret.md/promote", "{}", null)).isEqualTo(404);
+        assertThat(status(HttpMethod.PUT, "/api/documents/secret.md/working", "{\"content\":\"# S\\nzorblax v2\"}",
+                "BOARD")).isEqualTo(200);
+        assertThat(JSON.readTree(call(HttpMethod.GET, "/api/documents", null, null).getBody()).size()).isZero();
+        assertThat(JSON.readTree(call(HttpMethod.GET, "/api/documents", null, "BOARD").getBody()).get(0)
+                .path("documentId").asText()).isEqualTo("secret.md");
+        assertThat(status(HttpMethod.POST, "/api/documents/secret.md/promote", "{}", "BOARD")).isEqualTo(200);
+        assertThat(retrieved("zorblax secret v2", null)).isEmpty();
+    }
+}

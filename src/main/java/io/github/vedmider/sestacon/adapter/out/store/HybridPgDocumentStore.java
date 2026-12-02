@@ -96,6 +96,45 @@ public class HybridPgDocumentStore implements DocumentStore {
                 documentId, toPgArray(withPublic(roles)));
     }
 
+    @Override
+    public List<String> aclOf(String documentId) {
+        return jdbc.queryForList("""
+                SELECT DISTINCT unnest(allowed_roles) FROM rag_chunks WHERE document_id = ? ORDER BY 1""",
+                String.class, documentId);
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public int updateApproval(String documentId, String status, List<String> roles) {
+        String callerRoles = toPgArray(withPublic(roles));
+        Integer hidden = jdbc.queryForObject("""
+                SELECT count(*) FROM rag_chunks
+                WHERE document_id = ? AND NOT (allowed_roles && ?::text[])""",
+                Integer.class, documentId, callerRoles);
+        if (hidden != null && hidden > 0) {
+            throw new DeleteNotPermittedException(documentId);
+        }
+        return jdbc.update("""
+                UPDATE rag_chunks SET metadata = jsonb_set(metadata, '{approvalStatus}', to_jsonb(?::text))
+                WHERE document_id = ?""", status, documentId);
+    }
+
+    @Override
+    public java.util.Map<String, java.util.Map<String, Object>> listDocuments(List<String> statuses,
+                                                                           List<String> roles) {
+        java.util.Map<String, java.util.Map<String, Object>> out = new java.util.LinkedHashMap<>();
+        jdbc.query("""
+                SELECT DISTINCT ON (document_id) document_id, metadata::text AS metadata FROM rag_chunks
+                WHERE allowed_roles && ?::text[]
+                  AND COALESCE(metadata->>'approvalStatus', 'approved') = ANY(?::text[])
+                ORDER BY document_id, id""",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs ->
+                        out.put(rs.getString("document_id"), fromJson(rs.getString("metadata"))),
+                toPgArray(withPublic(roles)), toPgArray(statuses));
+        out.keySet().removeIf(id -> !isReadable(id, roles));
+        return out;
+    }
+
     @SuppressWarnings("unchecked")
     private java.util.Map<String, Object> fromJson(String json) {
         try {
@@ -177,9 +216,16 @@ public class HybridPgDocumentStore implements DocumentStore {
         String queryVector = toVector(embeddings.embed(query));
         String callerRoles = toPgArray(withPublic(roles));
         int candidates = Math.max(topK * 5, 20);
-        boolean filtered = metadataFilter != null && !metadataFilter.isEmpty();
-        String metaClause = filtered ? " AND metadata @> ?::jsonb" : "";
-        String metaJson = filtered ? metaToJson(metadataFilter) : null;
+        java.util.Map<String, String> rest = new java.util.LinkedHashMap<>(
+                metadataFilter == null ? java.util.Map.of() : metadataFilter);
+        String statuses = toPgArray(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.split(List.of(
+                rest.getOrDefault(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.APPROVAL,
+                        io.github.vedmider.sestacon.domain.model.KnowledgeLinks.APPROVED))));
+        rest.remove(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.APPROVAL);
+        boolean filtered = !rest.isEmpty();
+        String metaClause = " AND COALESCE(metadata->>'approvalStatus', 'approved') = ANY(?::text[])"
+                + (filtered ? " AND metadata @> ?::jsonb" : "");
+        String metaJson = filtered ? metaToJson(rest) : null;
 
         String sql = """
                 WITH vec AS (
@@ -211,6 +257,7 @@ public class HybridPgDocumentStore implements DocumentStore {
         List<Object> args = new ArrayList<>();
         args.add(queryVector);
         args.add(callerRoles);
+        args.add(statuses);
         if (filtered) {
             args.add(metaJson);
         }
@@ -218,6 +265,7 @@ public class HybridPgDocumentStore implements DocumentStore {
         args.add(candidates);
         args.add(query);
         args.add(callerRoles);
+        args.add(statuses);
         if (filtered) {
             args.add(metaJson);
         }
