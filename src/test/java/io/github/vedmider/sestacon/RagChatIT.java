@@ -4,9 +4,9 @@ import io.github.vedmider.sestacon.domain.port.out.ChatProvider;
 import io.github.vedmider.sestacon.support.DeterministicEmbeddingModel;
 import io.github.vedmider.sestacon.support.FakeChatProvider;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.EmbeddingModel;
-import org.springframework.ai.vectorstore.VectorStore;
+import io.github.vedmider.sestacon.domain.model.DocumentChunk;
+import io.github.vedmider.sestacon.domain.port.out.DocumentStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -66,14 +66,14 @@ class RagChatIT {
     private MockMvc mockMvc;
 
     @Autowired
-    private VectorStore vectorStore;
+    private DocumentStore vectorStore;
 
     @Autowired
     private FakeChatProvider chatProvider;
 
     @Test
     void answersGroundedInRetrievedContextWithSources() throws Exception {
-        vectorStore.add(List.of(new Document(FACT, Map.of("source", "paris.txt"))));
+        vectorStore.add(List.of(new DocumentChunk("paris.txt", "", FACT, Map.of(), List.of(DocumentChunk.PUBLIC))));
 
         mockMvc.perform(post("/api/chat")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -90,7 +90,7 @@ class RagChatIT {
 
     @Test
     void exposesRagMetricsOnPrometheusEndpoint() throws Exception {
-        vectorStore.add(List.of(new Document(FACT, Map.of("source", "paris.txt"))));
+        vectorStore.add(List.of(new DocumentChunk("paris.txt", "", FACT, Map.of(), List.of(DocumentChunk.PUBLIC))));
         mockMvc.perform(post("/api/chat")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\": \"" + FACT + "\"}"))

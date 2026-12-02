@@ -23,12 +23,6 @@ spring:
       max-file-size: 25MB
       max-request-size: 100MB
   ai:
-    vectorstore:
-      pgvector:
-        initialize-schema: true
-        dimensions: ${EMBEDDING_DIMENSIONS:384}
-        index-type: HNSW
-        distance-type: COSINE_DISTANCE
     embedding:
       transformer:
         onnx:

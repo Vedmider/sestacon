@@ -3,15 +3,14 @@ package io.github.vedmider.sestacon.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Selects the retrieval backend. {@code mode=vector} (default) uses Spring AI's pgvector
- * dense-vector search. {@code mode=hybrid} uses a single SQL round-trip combining dense
- * vectors, PostgreSQL full-text search, RBAC filtering and Reciprocal Rank Fusion.
+ * Retrieval ranking. {@code mode=hybrid} (default) fuses dense vectors and PostgreSQL full-text search with RRF;
+ * {@code mode=vector} is the same store with the full-text arm off (S5.12).
  */
 @ConfigurationProperties(prefix = "app.retrieval")
 public class RetrievalProperties {
 
     /** vector | hybrid */
-    private String mode = "vector";
+    private String mode = "hybrid";
 
     /** RRF rank constant (k): larger de-emphasises top ranks. */
     private int rrfK = 60;

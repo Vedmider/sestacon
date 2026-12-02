@@ -3,9 +3,9 @@ package io.github.vedmider.sestacon;
 import io.github.vedmider.sestacon.support.DeterministicEmbeddingModel;
 import io.github.vedmider.sestacon.support.FakeChatProvider;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.EmbeddingModel;
-import org.springframework.ai.vectorstore.VectorStore;
+import io.github.vedmider.sestacon.domain.model.DocumentChunk;
+import io.github.vedmider.sestacon.domain.port.out.DocumentStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -75,7 +75,7 @@ class SemanticCacheIT {
     private MockMvc mockMvc;
 
     @Autowired
-    private VectorStore vectorStore;
+    private DocumentStore vectorStore;
 
     @Autowired
     private FakeChatProvider chatProvider;
@@ -92,8 +92,7 @@ class SemanticCacheIT {
 
     @Test
     void secondIdenticalQueryIsServedFromCache() throws Exception {
-        vectorStore.add(List.of(new Document(
-                "Paris is the capital of France.", Map.of("source", "geo.txt"))));
+        vectorStore.add(List.of(new DocumentChunk("geo.txt", "", "Paris is the capital of France.", Map.of(), List.of(DocumentChunk.PUBLIC))));
 
         String payload = "{\"question\": \"" + QUESTION + "\"}";
 
@@ -111,8 +110,7 @@ class SemanticCacheIT {
 
     @Test
     void differentQuestionBelowThresholdIsNotACacheHit() throws Exception {
-        vectorStore.add(List.of(new Document(
-                "Paris is the capital of France.", Map.of("source", "geo.txt"))));
+        vectorStore.add(List.of(new DocumentChunk("geo.txt", "", "Paris is the capital of France.", Map.of(), List.of(DocumentChunk.PUBLIC))));
 
         mockMvc.perform(post("/api/chat").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\":\"Tell me about the Louvre museum\"}"))
@@ -128,8 +126,7 @@ class SemanticCacheIT {
 
     @Test
     void cacheIsIsolatedPerRoleSetSoAnswersDoNotCrossRoles() throws Exception {
-        vectorStore.add(List.of(new Document(
-                "Paris is the capital of France.", Map.of("source", "geo.txt"))));
+        vectorStore.add(List.of(new DocumentChunk("geo.txt", "", "Paris is the capital of France.", Map.of(), List.of(DocumentChunk.PUBLIC))));
         String payload = "{\"question\": \"" + QUESTION + "\"}";
 
         // Caller with role 'engineering': first call misses and caches under that role-set.

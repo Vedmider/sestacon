@@ -1,13 +1,15 @@
 package io.github.vedmider.sestacon;
 
-import io.github.vedmider.sestacon.domain.port.out.ChatProvider;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.vedmider.sestacon.adapter.out.store.HybridPgDocumentStore;
+import io.github.vedmider.sestacon.config.LegacyVectorStoreCheck;
+import io.github.vedmider.sestacon.domain.port.out.DocumentStore;
 import io.github.vedmider.sestacon.support.DeterministicEmbeddingModel;
 import io.github.vedmider.sestacon.support.FakeChatProvider;
+import io.github.vedmider.sestacon.domain.port.out.ChatProvider;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.EmbeddingModel;
-import org.springframework.ai.vectorstore.SearchRequest;
-import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -19,16 +21,14 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import java.util.List;
-
-import static org.assertj.core.api.Assertions.assertThat;
-
+/** Authored from dylext specs/S5.12-vector-mode-as-hybrid-setting.md (UC-G12.2 store, UC-G12.7). */
 @Testcontainers
 @SpringBootTest(properties = {
-        "spring.ai.vectorstore.pgvector.dimensions=384",
+        "app.retrieval.mode=vector",
+        "app.ingest.contextual=false",
         "spring.autoconfigure.exclude=org.springframework.ai.model.transformers.autoconfigure.TransformersEmbeddingModelAutoConfiguration"
 })
-class PgVectorStoreIT {
+class VectorSettingFromSpecIT {
 
     @Container
     @ServiceConnection
@@ -36,7 +36,7 @@ class PgVectorStoreIT {
             DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
 
     @TestConfiguration
-    static class EmbeddingConfig {
+    static class TestBeans {
         @Bean
         EmbeddingModel embeddingModel() {
             return new DeterministicEmbeddingModel(384);
@@ -49,34 +49,25 @@ class PgVectorStoreIT {
     }
 
     @Autowired
-    private VectorStore vectorStore;
-
+    private DocumentStore store;
     @Autowired
-    private JdbcTemplate jdbcTemplate;
+    private LegacyVectorStoreCheck legacy;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
-    void schemaIsInitialized() {
-        Integer tables = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM information_schema.tables WHERE table_name = 'vector_store'",
-                Integer.class);
-        assertThat(tables).isEqualTo(1);
+    void vectorModeIsTheHybridStoreWithTheFullTextArmOff() {
+        assertThat(store).isInstanceOf(HybridPgDocumentStore.class);
+        assertThat(((HybridPgDocumentStore) store).lexical()).isFalse();
     }
 
     @Test
-    void storesAndCosineSearchesDocuments() {
-        vectorStore.add(List.of(
-                new Document("Kubernetes orchestrates containers across a cluster."),
-                new Document("Espresso is a concentrated form of coffee."),
-                new Document("pgvector adds vector similarity search to PostgreSQL.")));
+    void leftoverVectorStoreRowsAreReported() {
+        jdbc.execute("CREATE TABLE IF NOT EXISTS vector_store (id uuid PRIMARY KEY, content text)");
+        jdbc.execute("INSERT INTO vector_store VALUES (gen_random_uuid(), 'old chunk'), (gen_random_uuid(), 'old 2')");
 
-        List<Document> results = vectorStore.similaritySearch(
-                SearchRequest.builder()
-                        .query("pgvector adds vector similarity search to PostgreSQL.")
-                        .topK(1)
-                        .build());
-
-        assertThat(results).hasSize(1);
-        assertThat(results.get(0).getText())
-                .isEqualTo("pgvector adds vector similarity search to PostgreSQL.");
+        assertThat(legacy.leftover()).isEqualTo(2);
+        jdbc.execute("DROP TABLE vector_store");
+        assertThat(legacy.leftover()).isZero();
     }
 }

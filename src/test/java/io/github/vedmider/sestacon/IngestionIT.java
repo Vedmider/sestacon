@@ -77,11 +77,11 @@ class IngestionIT {
                 .andExpect(jsonPath("$.totalChunks").value(org.hamcrest.Matchers.greaterThan(0)))
                 .andExpect(jsonPath("$.results[0].file").value("k8s.txt"));
 
-        Integer rows = jdbcTemplate.queryForObject("SELECT count(*) FROM vector_store", Integer.class);
+        Integer rows = jdbcTemplate.queryForObject("SELECT count(*) FROM rag_chunks", Integer.class);
         assertThat(rows).isGreaterThan(0);
 
         Integer fromSource = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM vector_store WHERE metadata->>'source' = 'k8s.txt'",
+                "SELECT count(*) FROM rag_chunks WHERE document_id = 'k8s.txt'",
                 Integer.class);
         assertThat(fromSource).isGreaterThan(0);
     }

@@ -34,14 +34,26 @@ public class HybridPgDocumentStore implements DocumentStore {
     private final ObjectMapper objectMapper;
     private final int rrfK;
     private final String tsConfig;
+    private final boolean lexical;
 
     public HybridPgDocumentStore(JdbcTemplate jdbc, EmbeddingProvider embeddings,
                                  ObjectMapper objectMapper, int rrfK, String textSearchConfig) {
+        this(jdbc, embeddings, objectMapper, rrfK, textSearchConfig, true);
+    }
+
+    /** {@code lexical=false} is retrieval mode {@code vector}: the full-text arm is off (S5.12). */
+    public HybridPgDocumentStore(JdbcTemplate jdbc, EmbeddingProvider embeddings,
+                                 ObjectMapper objectMapper, int rrfK, String textSearchConfig, boolean lexical) {
+        this.lexical = lexical;
         this.jdbc = jdbc;
         this.embeddings = embeddings;
         this.objectMapper = objectMapper;
         this.rrfK = rrfK;
         this.tsConfig = SAFE_IDENT.matcher(textSearchConfig).matches() ? textSearchConfig : "english";
+    }
+
+    public boolean lexical() {
+        return lexical;
     }
 
     @Override
@@ -263,7 +275,7 @@ public class HybridPgDocumentStore implements DocumentStore {
                     SELECT id, document_id, content, embedding,
                            ROW_NUMBER() OVER (ORDER BY ts_rank(content_tsv, q.query) DESC) AS rnk
                     FROM rag_chunks, websearch_to_tsquery('%2$s', ?) AS q(query)
-                    WHERE allowed_roles && ?::text[] AND content_tsv @@ q.query
+                    WHERE %3$s AND allowed_roles && ?::text[] AND content_tsv @@ q.query
                           AND (metadata->>'extracted') IS DISTINCT FROM 'false'%1$s
                     ORDER BY ts_rank(content_tsv, q.query) DESC
                     LIMIT ?
@@ -274,7 +286,7 @@ public class HybridPgDocumentStore implements DocumentStore {
                 FROM vec v FULL OUTER JOIN txt t ON v.id = t.id
                 ORDER BY COALESCE(1.0 / (? + v.rnk), 0) + COALESCE(1.0 / (? + t.rnk), 0) DESC
                 LIMIT ?
-                """.formatted(metaClause, tsConfig);
+                """.formatted(metaClause, tsConfig, lexical ? "TRUE" : "FALSE");
 
         List<Object> args = new ArrayList<>();
         args.add(queryVector);

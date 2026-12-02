@@ -7,7 +7,6 @@ import io.github.vedmider.sestacon.adapter.out.cache.RedisAnswerCache;
 import io.github.vedmider.sestacon.adapter.out.parser.TikaDocumentParser;
 import io.github.vedmider.sestacon.adapter.out.store.HybridPgDocumentStore;
 import io.github.vedmider.sestacon.adapter.out.store.PgDocumentVersionStore;
-import io.github.vedmider.sestacon.adapter.out.store.PgVectorDocumentStore;
 import io.github.vedmider.sestacon.domain.port.out.AnswerCache;
 import io.github.vedmider.sestacon.domain.port.out.ChatProvider;
 import io.github.vedmider.sestacon.domain.port.out.DocumentParser;
@@ -17,7 +16,6 @@ import io.github.vedmider.sestacon.domain.port.out.EmbeddingProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.embedding.EmbeddingModel;
-import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -85,18 +83,21 @@ public class AdapterConfig {
 
     @Bean
     @ConditionalOnMissingBean(DocumentStore.class)
-    @ConditionalOnProperty(name = "app.retrieval.mode", havingValue = "vector", matchIfMissing = true)
-    DocumentStore documentStore(VectorStore vectorStore) {
-        return new PgVectorDocumentStore(vectorStore);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean(DocumentStore.class)
-    @ConditionalOnProperty(name = "app.retrieval.mode", havingValue = "hybrid")
     DocumentStore hybridDocumentStore(JdbcTemplate jdbcTemplate, EmbeddingProvider embeddingProvider,
                                       ObjectMapper objectMapper, RetrievalProperties retrievalProps) {
         return new HybridPgDocumentStore(jdbcTemplate, embeddingProvider, objectMapper,
-                retrievalProps.getRrfK(), retrievalProps.getTextSearchConfig());
+                retrievalProps.getRrfK(), retrievalProps.getTextSearchConfig(), lexicalFor(retrievalProps.getMode()));
+    }
+
+    /** S5.12: hybrid (default) keeps the full-text arm; vector turns it off; anything else is a config error. */
+    static boolean lexicalFor(String mode) {
+        if (mode == null || mode.isBlank() || mode.equalsIgnoreCase("hybrid")) {
+            return true;
+        }
+        if (mode.equalsIgnoreCase("vector")) {
+            return false;
+        }
+        throw new IllegalArgumentException("app.retrieval.mode must be hybrid or vector, was: " + mode);
     }
 
     @Bean
