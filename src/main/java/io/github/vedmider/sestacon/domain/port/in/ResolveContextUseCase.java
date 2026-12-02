@@ -13,7 +13,7 @@ public interface ResolveContextUseCase {
 
     record Section(String docId, String docVersion, String approvalStatus, String docType, String stalenessStatus,
                    String staleReason, String matchedBy, String source, String sectionPath, String text,
-                   double score) {
+                   double score, boolean truncated) {
     }
 
     record Response(String repoId, String revision, List<Section> sections, int omittedCount,

@@ -118,17 +118,32 @@ public class ResolveContextService implements ResolveContextUseCase {
         String worst = FRESH;
         Map<String, String> docVersions = new LinkedHashMap<>();
         int used = 0;
-        int omitted = 0;
+        List<Candidate> fitting = new ArrayList<>();
+        List<Candidate> skipped = new ArrayList<>();
         for (Candidate c : ranked) {
             if (!seen.add(c.docId() + "\u0000" + c.text())) {
                 continue;
             }
             int cost = TokenEstimate.count(c.text());
             if (used + cost > budget) {
-                omitted++;
+                skipped.add(c);
                 continue;
             }
             used += cost;
+            fitting.add(c);
+        }
+        Candidate cut = null;
+        String cutText = null;
+        if (!skipped.isEmpty() && budget - used >= MIN_SECTION_TOKENS) {
+            cut = skipped.get(0);
+            cutText = truncate(cut.text(), budget - used);
+        }
+        int omitted = skipped.size() - (cut == null ? 0 : 1);
+        for (Candidate c : ranked) {
+            boolean isCut = c == cut;
+            if (!isCut && !fitting.contains(c)) {
+                continue;
+            }
             Map<String, Object> m = meta.getOrDefault(c.docId(), Map.of());
             String version = docVersions.computeIfAbsent(c.docId(), id -> versions.find(id)
                     .map(v -> v.docHash().substring(0, Math.min(12, v.docHash().length()))).orElse(null));
@@ -137,10 +152,36 @@ public class ResolveContextService implements ResolveContextUseCase {
             worst = worse(worst, st[0]);
             sections.add(new Section(c.docId(), version, KnowledgeLinks.approval(m), type == null ? null
                     : String.valueOf(type), st[0], st[1], c.matchedBy(), c.docId(), c.sectionPath(),
-                    c.text(), c.score()));
+                    isCut ? cutText : c.text(), c.score(), isCut));
         }
         return new Response(request.repoId(), request.revision(), sections, omitted,
                 sections.isEmpty() ? UNVERIFIED : worst);
+    }
+
+    static final int MIN_SECTION_TOKENS = 32;
+
+    /** Longest prefix within {@code max} tokens ending at a line or sentence boundary, else at a whole word. */
+    static String truncate(String text, int max) {
+        String best = null;
+        String word = null;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            boolean boundary = ch == '\n' || (ch == '.' || ch == '!' || ch == '?')
+                    && (i + 1 == text.length() || Character.isWhitespace(text.charAt(i + 1)));
+            boolean space = Character.isWhitespace(ch);
+            if (!boundary && !space) {
+                continue;
+            }
+            String prefix = (boundary && ch != '\n' ? text.substring(0, i + 1) : text.substring(0, i)).stripTrailing();
+            if (TokenEstimate.count(prefix) > max) {
+                break;
+            }
+            if (boundary) {
+                best = prefix;
+            }
+            word = prefix;
+        }
+        return best != null ? best : word != null ? word : "";
     }
 
     private static final List<String> ORDER = List.of(FRESH, UNVERIFIED, KnowledgeLinks.POTENTIALLY_STALE);

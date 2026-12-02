@@ -139,6 +139,7 @@ class ResolveContextE2EIT {
         assertThat(first.path("stalenessStatus").asText()).isEqualTo("staleness_unverified");
         assertThat(first.path("staleReason").asText()).isEqualTo("repo_not_reconciled");
         assertThat(bySymbol.path("stalenessStatus").asText()).isEqualTo("staleness_unverified");
+        assertThat(first.path("truncated").asBoolean()).as("fits: not truncated").isFalse();
 
         JsonNode byFullId = resolve("{\"targetSymbols\":[\"dylext:src/main/java/x/ResponseCache.java:x.ResponseCache\"]}",
                 null);
@@ -156,6 +157,51 @@ class ResolveContextE2EIT {
 
         assertThat(docs(r)).containsExactly("fx.md/symbol");
         assertThat(docs(bare)).containsExactly("fx.md/symbol");
+    }
+
+    private static final String BIG = "# Big rule\nRule line 1 says the cache must be keyed by epoch and never by wall clock.\nRule line 2 says the cache must be keyed by epoch and never by wall clock.\nRule line 3 says the cache must be keyed by epoch and never by wall clock.\nRule line 4 says the cache must be keyed by epoch and never by wall clock.\nRule line 5 says the cache must be keyed by epoch and never by wall clock.\nRule line 6 says the cache must be keyed by epoch and never by wall clock.\nRule line 7 says the cache must be keyed by epoch and never by wall clock.\nRule line 8 says the cache must be keyed by epoch and never by wall clock.\nRule line 9 says the cache must be keyed by epoch and never by wall clock.\nRule line 10 says the cache must be keyed by epoch and never by wall clock.\nRule line 11 says the cache must be keyed by epoch and never by wall clock.\nRule line 12 says the cache must be keyed by epoch and never by wall clock.\nRule line 13 says the cache must be keyed by epoch and never by wall clock.\nRule line 14 says the cache must be keyed by epoch and never by wall clock.\nRule line 15 says the cache must be keyed by epoch and never by wall clock.\nRule line 16 says the cache must be keyed by epoch and never by wall clock.\nRule line 17 says the cache must be keyed by epoch and never by wall clock.\nRule line 18 says the cache must be keyed by epoch and never by wall clock.\nRule line 19 says the cache must be keyed by epoch and never by wall clock.\nRule line 20 says the cache must be keyed by epoch and never by wall clock.\nRule line 21 says the cache must be keyed by epoch and never by wall clock.\nRule line 22 says the cache must be keyed by epoch and never by wall clock.\nRule line 23 says the cache must be keyed by epoch and never by wall clock.\nRule line 24 says the cache must be keyed by epoch and never by wall clock.\nRule line 25 says the cache must be keyed by epoch and never by wall clock.\nRule line 26 says the cache must be keyed by epoch and never by wall clock.\nRule line 27 says the cache must be keyed by epoch and never by wall clock.\nRule line 28 says the cache must be keyed by epoch and never by wall clock.\nRule line 29 says the cache must be keyed by epoch and never by wall clock.\nRule line 30 says the cache must be keyed by epoch and never by wall clock.\nRule line 31 says the cache must be keyed by epoch and never by wall clock.\nRule line 32 says the cache must be keyed by epoch and never by wall clock.\nRule line 33 says the cache must be keyed by epoch and never by wall clock.\nRule line 34 says the cache must be keyed by epoch and never by wall clock.\nRule line 35 says the cache must be keyed by epoch and never by wall clock.\nRule line 36 says the cache must be keyed by epoch and never by wall clock.\nRule line 37 says the cache must be keyed by epoch and never by wall clock.\nRule line 38 says the cache must be keyed by epoch and never by wall clock.\nRule line 39 says the cache must be keyed by epoch and never by wall clock.\nRule line 40 says the cache must be keyed by epoch and never by wall clock.\n";
+
+    @Test
+    void anOversizedSectionIsTruncatedAtABoundaryWithinBudget() throws Exception {
+        ingest("big.md", BIG, null, "symbols", "fx:src/A.java:fx.A");
+
+        JsonNode r = resolve("{\"repoId\":\"fx\",\"targetSymbols\":[\"fx:src/A.java:fx.A\"],\"tokenBudget\":60}", null);
+
+        assertThat(r.path("sections")).hasSize(1);
+        JsonNode s = r.path("sections").get(0);
+        assertThat(s.path("truncated").asBoolean()).isTrue();
+        assertThat(s.path("text").asText()).endsWith("clock.").startsWith("# Big rule");
+        assertThat(io.github.vedmider.sestacon.application.TokenEstimate.count(s.path("text").asText()))
+                .isLessThanOrEqualTo(60);
+        assertThat(r.path("omittedCount").asInt()).isZero();
+    }
+
+    @Test
+    void belowTheMinimumTheSectionIsOmitted() throws Exception {
+        ingest("big.md", BIG, null, "symbols", "fx:src/A.java:fx.A");
+
+        JsonNode r = resolve("{\"repoId\":\"fx\",\"targetSymbols\":[\"fx:src/A.java:fx.A\"],\"tokenBudget\":8}", null);
+
+        assertThat(r.path("sections")).isEmpty();
+        assertThat(r.path("omittedCount").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void onlyOneSectionIsTruncatedAndLaterSmallOnesStillFit() throws Exception {
+        ingest("big.md", BIG, null, "symbols", "fx:src/A.java:fx.A");
+        ingest("big2.md", BIG.replace("Big rule", "Other big rule"), null, "symbols", "fx:src/A.java:fx.A");
+        ingest("small.md", "# Small\nShort note.", null, "symbols", "fx:src/A.java:fx.A");
+
+        JsonNode r = resolve("{\"repoId\":\"fx\",\"targetSymbols\":[\"fx:src/A.java:fx.A\"],\"tokenBudget\":120}", null);
+
+        long truncated = 0;
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        for (JsonNode s : r.path("sections")) {
+            truncated += s.path("truncated").asBoolean() ? 1 : 0;
+            ids.add(s.path("docId").asText());
+        }
+        assertThat(truncated).isEqualTo(1);
+        assertThat(ids).contains("small.md");
     }
 
     @Test
