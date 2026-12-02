@@ -88,4 +88,21 @@ public interface DocumentStore {
     /** Serialize writers of these documents until the caller's transaction ends (diff, replace and record stay atomic). */
     default void lockDocuments(java.util.Collection<String> documentIds) {
     }
+
+    /** Metadata of the first chunk of each document (S4.6); documents without chunks are absent. */
+    default java.util.Map<String, java.util.Map<String, Object>> documentMetadata(
+            java.util.Collection<String> documentIds) {
+        return java.util.Map.of();
+    }
+
+    /** First-chunk metadata of every document that declares symbol or path links and has a chunk readable by roles. */
+    default java.util.Map<String, java.util.Map<String, Object>> linkedDocuments(List<String> roles) {
+        return java.util.Map.of();
+    }
+
+    /** The chunks of a document readable by roles, in document order (S4.6). */
+    default List<io.github.vedmider.sestacon.domain.model.DocumentContent.Part> readableParts(String documentId,
+                                                                                        List<String> roles) {
+        return List.of();
+    }
 }

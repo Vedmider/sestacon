@@ -47,10 +47,15 @@ public class IngestController {
     public ResponseEntity<Map<String, Object>> ingest(
             @RequestParam("files") MultipartFile[] files,
             @RequestParam(value = "aclTags", required = false) List<String> aclTags,
-            @RequestParam(value = "sourceSystem", required = false) String sourceSystem) {
+            @RequestParam(value = "sourceSystem", required = false) String sourceSystem,
+            @RequestParam(value = "symbols", required = false) List<String> symbols,
+            @RequestParam(value = "paths", required = false) List<String> paths,
+            @RequestParam(value = "approvalStatus", required = false) String approvalStatus,
+            @RequestParam(value = "docType", required = false) String docType) {
         if (files.length == 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No files provided");
         }
+        Map<String, Object> knowledge = knowledge(symbols, paths, approvalStatus, docType);
 
         List<Map<String, Object>> results = new ArrayList<>();
         int totalChunks = 0;
@@ -58,9 +63,11 @@ public class IngestController {
         for (MultipartFile file : files) {
             validate(file);
             try {
-                var result = ingestion.ingestWithVersion(filename(file), file.getBytes(),
-                        aclTags == null ? List.of() : aclTags,
-                        sourceSystem == null || sourceSystem.isBlank() ? "unknown" : sourceSystem);
+                List<String> acl = aclTags == null ? List.of() : aclTags;
+                String source = sourceSystem == null || sourceSystem.isBlank() ? "unknown" : sourceSystem;
+                var result = knowledge.isEmpty()
+                        ? ingestion.ingestWithVersion(filename(file), file.getBytes(), acl, source)
+                        : ingestion.ingestWithVersion(filename(file), file.getBytes(), acl, source, knowledge);
                 totalChunks += result.chunks();
                 Map<String, Object> entry = new java.util.LinkedHashMap<>();
                 entry.put("file", filename(file));
@@ -80,6 +87,31 @@ public class IngestController {
         }
 
         return ResponseEntity.ok(Map.of("results", results, "totalChunks", totalChunks));
+    }
+
+    private static Map<String, Object> knowledge(List<String> symbols, List<String> paths, String approvalStatus,
+                                                 String docType) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        List<String> s = io.github.vedmider.sestacon.domain.model.KnowledgeLinks.split(symbols);
+        List<String> p = io.github.vedmider.sestacon.domain.model.KnowledgeLinks.split(paths);
+        if (!s.isEmpty()) {
+            m.put(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.SYMBOLS, s);
+        }
+        if (!p.isEmpty()) {
+            m.put(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.PATHS, p);
+        }
+        if (approvalStatus != null && !approvalStatus.isBlank()) {
+            String a = approvalStatus.strip().toLowerCase(java.util.Locale.ROOT);
+            if (!io.github.vedmider.sestacon.domain.model.KnowledgeLinks.STATUSES.contains(a)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "approvalStatus must be one of " + io.github.vedmider.sestacon.domain.model.KnowledgeLinks.STATUSES);
+            }
+            m.put(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.APPROVAL, a);
+        }
+        if (docType != null && !docType.isBlank()) {
+            m.put(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.DOC_TYPE, docType.strip());
+        }
+        return m;
     }
 
     private void validate(MultipartFile file) {

@@ -23,6 +23,14 @@ public final class ContentHash {
     }
 
     /** Document hash = hash of its ordered chunk hashes, so any chunk change changes the doc hash. */
+    /** Section hash that also covers knowledge links/approval (S4.6); identical to the 2-arg hash without them. */
+    public static String ofSection(String content, java.util.List<String> aclTags,
+                                   java.util.Map<String, Object> metadata) {
+        java.util.Map<String, Object> links = KnowledgeLinks.of(metadata);
+        String base = ofSection(content, aclTags);
+        return links.isEmpty() ? base : of(base + "\u0000links:" + links);
+    }
+
     public static String ofChunks(java.util.List<String> orderedChunkHashes) {
         return of(String.join("\n", orderedChunkHashes));
     }

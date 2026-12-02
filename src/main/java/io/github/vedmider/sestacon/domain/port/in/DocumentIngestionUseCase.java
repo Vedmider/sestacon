@@ -25,4 +25,13 @@ public interface DocumentIngestionUseCase {
     /** Ingests and returns the chunk count plus the version diff (NEW/UNCHANGED/FULL/PARTIAL). */
     IngestResult ingestWithVersion(String filename, byte[] content, List<String> aclTags,
                                    String sourceSystem);
+
+    /** As above, plus knowledge links/approval stored in every chunk's metadata (S4.6). */
+    default IngestResult ingestWithVersion(String filename, byte[] content, List<String> aclTags,
+                                           String sourceSystem, java.util.Map<String, Object> knowledge) {
+        if (knowledge != null && !knowledge.isEmpty()) {
+            throw new UnsupportedOperationException("knowledge metadata not supported by this ingestion");
+        }
+        return ingestWithVersion(filename, content, aclTags, sourceSystem);
+    }
 }

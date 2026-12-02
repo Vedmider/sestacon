@@ -53,6 +53,13 @@ public class DocumentIngestionService implements DocumentIngestionUseCase {
     @org.springframework.transaction.annotation.Transactional
     public IngestResult ingestWithVersion(String filename, byte[] content, List<String> aclTags,
                                           String sourceSystem) {
+        return ingestWithVersion(filename, content, aclTags, sourceSystem, Map.of());
+    }
+
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public IngestResult ingestWithVersion(String filename, byte[] content, List<String> aclTags,
+                                          String sourceSystem, Map<String, Object> knowledge) {
         List<DocumentChunk> chunks = parser.parse(filename, content);
         if (aclTags != null && !aclTags.isEmpty()) {
             chunks = chunks.stream()
@@ -61,6 +68,13 @@ public class DocumentIngestionService implements DocumentIngestionUseCase {
                     .toList();
         }
         chunks = enricher.enrich(chunks, sourceSystem);
+        if (knowledge != null && !knowledge.isEmpty()) {
+            chunks = chunks.stream().map(c -> {
+                Map<String, Object> m = new LinkedHashMap<>(c.metadata());
+                m.putAll(knowledge);
+                return new DocumentChunk(c.documentId(), c.sectionPath(), c.content(), m, c.aclTags());
+            }).toList();
+        }
         if (contextual) {
             chunks = ContextualChunker.contextualize(chunks);
         }
@@ -69,7 +83,7 @@ public class DocumentIngestionService implements DocumentIngestionUseCase {
         Map<String, String> sectionHashes = new LinkedHashMap<>();
         List<String> orderedHashes = new ArrayList<>(chunks.size());
         for (DocumentChunk c : chunks) {
-            String hash = ContentHash.ofSection(c.content(), c.aclTags());
+            String hash = ContentHash.ofSection(c.content(), c.aclTags(), c.metadata());
             sectionHashes.put(c.sectionPath(), hash);
             orderedHashes.add(hash);
         }

@@ -19,6 +19,6 @@ public class WebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new RateLimitInterceptor(rateLimiter, properties.isTrustForwardedHeader(),
                         properties.getTrustedProxies()))
-                .addPathPatterns("/api/chat", "/api/ingest", "/api/retrieve");
+                .addPathPatterns("/api/chat", "/api/ingest", "/api/retrieve", "/api/context/resolve");
     }
 }

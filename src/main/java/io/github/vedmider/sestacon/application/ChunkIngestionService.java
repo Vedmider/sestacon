@@ -61,7 +61,7 @@ public class ChunkIngestionService implements IngestChunksUseCase {
             String doc = c.documentId();
             int i = ordinal.merge(doc, 1, Integer::sum) - 1;
             perDoc.computeIfAbsent(doc, k -> new LinkedHashMap<>())
-                    .put(i + ":" + c.sectionPath(), ContentHash.ofSection(c.content(), c.aclTags()));
+                    .put(i + ":" + c.sectionPath(), ContentHash.ofSection(c.content(), c.aclTags(), c.metadata()));
             sizes.merge(doc, (long) c.content().getBytes(StandardCharsets.UTF_8).length, Long::sum);
         }
 

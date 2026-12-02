@@ -57,6 +57,55 @@ public class HybridPgDocumentStore implements DocumentStore {
     }
 
     @Override
+    public java.util.Map<String, java.util.Map<String, Object>> documentMetadata(
+            java.util.Collection<String> documentIds) {
+        java.util.Map<String, java.util.Map<String, Object>> out = new java.util.LinkedHashMap<>();
+        if (documentIds.isEmpty()) {
+            return out;
+        }
+        jdbc.query("""
+                SELECT DISTINCT ON (document_id) document_id, metadata::text AS metadata FROM rag_chunks
+                WHERE document_id = ANY(?::text[]) ORDER BY document_id, id""",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs ->
+                        out.put(rs.getString("document_id"), fromJson(rs.getString("metadata"))),
+                toPgArray(new ArrayList<>(documentIds)));
+        return out;
+    }
+
+    @Override
+    public java.util.Map<String, java.util.Map<String, Object>> linkedDocuments(List<String> roles) {
+        java.util.Map<String, java.util.Map<String, Object>> out = new java.util.LinkedHashMap<>();
+        jdbc.query("""
+                SELECT DISTINCT ON (document_id) document_id, metadata::text AS metadata FROM rag_chunks
+                WHERE (metadata ?? 'symbols' OR metadata ?? 'paths') AND allowed_roles && ?::text[]
+                ORDER BY document_id, id""",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs ->
+                        out.put(rs.getString("document_id"), fromJson(rs.getString("metadata"))),
+                toPgArray(withPublic(roles)));
+        return out;
+    }
+
+    @Override
+    public List<io.github.vedmider.sestacon.domain.model.DocumentContent.Part> readableParts(String documentId,
+                                                                                         List<String> roles) {
+        return jdbc.query("""
+                SELECT section_path, content FROM rag_chunks
+                WHERE document_id = ? AND allowed_roles && ?::text[] ORDER BY id""",
+                (rs, i) -> new io.github.vedmider.sestacon.domain.model.DocumentContent.Part(
+                        rs.getString("section_path"), rs.getString("content")),
+                documentId, toPgArray(withPublic(roles)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private java.util.Map<String, Object> fromJson(String json) {
+        try {
+            return json == null ? java.util.Map.of() : objectMapper.readValue(json, java.util.Map.class);
+        } catch (JsonProcessingException e) {
+            return java.util.Map.of();
+        }
+    }
+
+    @Override
     public void lockDocuments(java.util.Collection<String> documentIds) {
         for (String id : new java.util.TreeSet<>(documentIds)) {   // sorted: no lock-order deadlock between batches
             jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", id);
