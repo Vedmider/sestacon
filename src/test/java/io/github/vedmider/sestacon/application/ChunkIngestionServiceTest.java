@@ -51,6 +51,17 @@ class ChunkIngestionServiceTest {
     }
 
     @Test
+    void codeCorpusIngestIsRejected() {
+        var code = List.of(new DocumentChunk("code:r:A.java:A#a()", "", "method A#a()", Map.of("corpus", "code"),
+                List.of("public")));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service().ingestWithVersions(code, "dylext-code"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("search_symbols").hasMessageContaining("semantic");
+        org.assertj.core.api.Assertions.assertThat(versions).isEmpty();
+    }
+
+    @Test
     void eachDocumentInABatchGetsItsOwnNewDiffAndIsRecorded() {
         var result = service().ingestWithVersions(List.of(
                 new DocumentChunk("a.pdf", "Ch1", "alpha", Map.of(), List.of("public")),

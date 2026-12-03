@@ -1,5 +1,7 @@
 package io.github.vedmider.sestacon.application;
 
+import io.github.vedmider.sestacon.domain.model.KnowledgeLinks;
+
 import io.github.vedmider.sestacon.domain.model.ContentHash;
 import io.github.vedmider.sestacon.domain.model.ContextualChunker;
 import io.github.vedmider.sestacon.domain.model.DocumentChunk;
@@ -49,6 +51,11 @@ public class ChunkIngestionService implements IngestChunksUseCase {
     @Override
     @org.springframework.transaction.annotation.Transactional
     public IngestChunksResult ingestWithVersions(List<DocumentChunk> chunks, String sourceSystem) {
+        if (chunks.stream().anyMatch(c -> c.metadata() != null
+                && "code".equals(String.valueOf(c.metadata().get(KnowledgeLinks.CORPUS))))) {
+            throw new IllegalArgumentException("corpus=code ingest was removed (dylext S5.11f): code is searched by "
+                    + "meaning with Dylext search_symbols {mode: \"semantic\"}; Sestacon only embeds (/api/embed)");
+        }
         List<DocumentChunk> enriched = enricher.enrich(chunks, sourceSystem);
         List<DocumentChunk> toStore = contextual ? ContextualChunker.contextualize(enriched) : enriched;
 

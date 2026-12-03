@@ -82,8 +82,13 @@ public class DocumentController {
             }
         }
         List<DocumentChunk> domain = chunks.stream().map(ChunkRequest::toDomain).toList();
-        var result = ingestion.ingestWithVersions(domain,
-                sourceSystem == null || sourceSystem.isBlank() ? "unknown" : sourceSystem);
+        io.github.vedmider.sestacon.domain.port.in.IngestChunksUseCase.IngestChunksResult result;
+        try {
+            result = ingestion.ingestWithVersions(domain,
+                    sourceSystem == null || sourceSystem.isBlank() ? "unknown" : sourceSystem);
+        } catch (IllegalArgumentException bad) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, bad.getMessage());
+        }
         log(domain);
         List<Map<String, Object>> changes = result.changes().stream()
                 .map(d -> Map.<String, Object>of(
