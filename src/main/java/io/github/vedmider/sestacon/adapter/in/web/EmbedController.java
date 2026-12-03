@@ -31,12 +31,17 @@ public class EmbedController {
     private final int maxChars;
 
     public EmbedController(EmbeddingProvider embeddings, @Value("${app.embed.role:indexer}") String role,
-                           @Value("${app.embed.model-id:default}") String modelId,
+                           @Value("${app.embed.model-id:}") String modelId,
                            @Value("${app.embed.max-texts:256}") int maxTexts,
-                           @Value("${app.embed.max-chars:8000}") int maxChars) {
+                           @Value("${app.embed.max-chars:8000}") int maxChars,
+                           @Value("${app.embedding.provider:local}") String provider,
+                           @Value("${app.embedding.openai.model:text-embedding-3-small}") String openAiModel,
+                           @Value("${spring.ai.embedding.transformer.onnx.model-uri:all-MiniLM-L6-v2/model.onnx}")
+                           String localModelUri) {
         this.embeddings = embeddings;
         this.role = role;
-        this.modelId = modelId;
+        this.modelId = modelId != null && !modelId.isBlank() ? modelId
+                : "openai".equalsIgnoreCase(provider) ? "openai:" + openAiModel : "local:" + modelName(localModelUri);
         this.maxTexts = maxTexts;
         this.maxChars = maxChars;
     }
@@ -59,13 +64,26 @@ public class EmbedController {
             }
         }
         String model = request.model();
-        if (model != null && !model.equals("default") && !model.equals(modelId)) {
+        if (model != null && !model.equals("default") && !model.equals(modelId) && !model.equals(reported())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown model: " + model);
         }
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("model", modelId);
+        out.put("model", reported());
         out.put("dimensions", embeddings.dimensions());
         out.put("vectors", embeddings.embedAll(texts));
         return out;
+    }
+
+    /** Model id plus dimensions: a client keys vectors by it and re-embeds when it changes (dylext S5.11b). */
+    private String reported() {
+        return modelId + "/" + embeddings.dimensions();
+    }
+
+    // ".../all-MiniLM-L6-v2/model.onnx" -> "all-MiniLM-L6-v2"
+    static String modelName(String uri) {
+        String u = uri == null ? "" : uri.replace('\\', '/');
+        String[] parts = u.split("/");
+        int n = parts.length;
+        return n >= 2 && parts[n - 1].contains(".") ? parts[n - 2] : n >= 1 ? parts[n - 1] : "unknown";
     }
 }

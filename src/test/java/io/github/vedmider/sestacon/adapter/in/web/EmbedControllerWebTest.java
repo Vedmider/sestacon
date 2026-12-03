@@ -67,4 +67,14 @@ class EmbedControllerWebTest {
         embed(many.append("]}").toString(), "indexer").andExpect(status().isBadRequest());
         embed("{\"texts\":[\"a\"],\"model\":\"other-model\"}", "indexer").andExpect(status().isBadRequest());
     }
+
+    @Test
+    void theReportedModelNamesTheConfiguredModelSoAClientCanDetectAChange() throws Exception {
+        when(embeddings.embedAll(anyList())).thenReturn(List.<float[]>of(new float[]{1f, 0f}));
+        when(embeddings.dimensions()).thenReturn(2);
+
+        embed("{\"texts\":[\"a\"]}", "indexer").andExpect(status().isOk())
+                .andExpect(jsonPath("$.model").value("local:all-MiniLM-L6-v2/2"));
+        embed("{\"texts\":[\"a\"],\"model\":\"local:all-MiniLM-L6-v2/2\"}", "indexer").andExpect(status().isOk());
+    }
 }
