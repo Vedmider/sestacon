@@ -10,6 +10,7 @@
 # Chat needs a key; ingest/health/metrics work without one.
 #
 # AI + image/db settings have sensible defaults in scripts/config.sh and are overridable
+# by env, e.g. a local ONNX model: EMBEDDING_MODEL_DIR=/path EMBEDDING_MODEL_FILE=onnx/model.onnx EMBEDDING_DIMENSIONS=768;
 # by env, e.g.:  EMBEDDING_PROVIDER=openai RETRIEVAL_MODE=hybrid LLM_MODEL=llama3.1 \
 #                OPENAI_BASE_URL=http://host.docker.internal:11434 bash scripts/dev-local.sh all
 #
@@ -74,6 +75,8 @@ up() {
     -e EMBEDDING_PROVIDER="$EMBEDDING_PROVIDER" -e EMBEDDING_DIMENSIONS="$EMBEDDING_DIMENSIONS" \
     -e EMBEDDING_OPENAI_BASE_URL="$EMBEDDING_OPENAI_BASE_URL" -e EMBEDDING_OPENAI_MODEL="$EMBEDDING_OPENAI_MODEL" \
     -e EMBEDDING_API_KEY="$EMBEDDING_API_KEY" \
+    ${EMBEDDING_MODEL_DIR:+-v "$EMBEDDING_MODEL_DIR:/models:ro" -e EMBEDDING_MODEL_URI="file:/models/${EMBEDDING_MODEL_FILE:-onnx/model.onnx}" -e EMBEDDING_TOKENIZER_URI=file:/models/tokenizer.json} \
+    ${EMBEDDING_MODEL_ID:+-e APP_EMBED_MODEL_ID="$EMBEDDING_MODEL_ID"} \
     -e OPENAI_BASE_URL="$OPENAI_BASE_URL" -e LLM_MODEL="$LLM_MODEL" \
     -e OPENAI_API_KEY="$OPENAI_API_KEY" "$IMAGE" >/dev/null
   echo "== waiting for health =="
