@@ -46,6 +46,8 @@ class HealthEndpointTest {
     @MockBean
     private io.github.vedmider.sestacon.domain.port.out.DriftStore driftStore;
     @MockBean
+    private io.github.vedmider.sestacon.domain.port.out.TransitionStore transitionStore;
+    @MockBean
     private AnswerCache answerCache;
 
     @Test

@@ -256,4 +256,42 @@ class ResolveContextE2EIT {
 
         assertThat(r.getStatusCode().value()).isEqualTo(400);
     }
+
+    private void chunks(String json) {
+        ResponseEntity<String> r = rest.exchange("/api/documents", HttpMethod.POST,
+                new HttpEntity<>(json, headers(MediaType.APPLICATION_JSON)), String.class);
+        assertThat(r.getStatusCode().is2xxSuccessful()).as(r.getBody()).isTrue();
+    }
+
+    private static List<String> sectionsOf(JsonNode r) {
+        List<String> out = new ArrayList<>();
+        r.path("sections").forEach(s -> out.add(s.path("docId").asText() + "#" + s.path("sectionPath").asText()));
+        return out;
+    }
+
+    /** Authored from dylext specs/S5.25-knowledge-lifecycle-drift.md (UC-G25.1). */
+    @Test
+    void perSectionLinksReturnOnlyLinkedSections() throws Exception {
+        chunks("[{\"documentId\":\"ps.md\",\"sectionPath\":\"Alpha\",\"content\":\"alpha text\","
+                + "\"metadata\":{\"symbols\":[\"r:A.java:A#alpha()\"]}},"
+                + "{\"documentId\":\"ps.md\",\"sectionPath\":\"Beta\",\"content\":\"beta text\","
+                + "\"metadata\":{\"symbols\":[\"r:B.java:B#beta()\"]}},"
+                + "{\"documentId\":\"ps.md\",\"sectionPath\":\"Intro\",\"content\":\"no links here\"}]");
+
+        assertThat(sectionsOf(resolve("{\"repoId\":\"r\",\"targetSymbols\":[\"r:A.java:A#alpha()\"]}", null)))
+                .containsExactly("ps.md#Alpha");
+        assertThat(sectionsOf(resolve("{\"repoId\":\"r\",\"targetSymbols\":[\"r:B.java:B#beta()\"]}", null)))
+                .as("a link on a later section is found too").containsExactly("ps.md#Beta");
+    }
+
+    @Test
+    void aDocumentLevelLinkStillReturnsEverySection() throws Exception {
+        chunks("[{\"documentId\":\"dl.md\",\"sectionPath\":\"One\",\"content\":\"one\","
+                + "\"metadata\":{\"symbols\":[\"r:C.java:C\"]}},"
+                + "{\"documentId\":\"dl.md\",\"sectionPath\":\"Two\",\"content\":\"two\","
+                + "\"metadata\":{\"symbols\":[\"r:C.java:C\"]}}]");
+
+        assertThat(sectionsOf(resolve("{\"repoId\":\"r\",\"targetSymbols\":[\"r:C.java:C\"]}", null)))
+                .containsExactly("dl.md#One", "dl.md#Two");
+    }
 }

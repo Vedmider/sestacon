@@ -18,6 +18,11 @@ public interface DocumentLifecycleUseCase {
 
     Transition promote(String documentId, String to, List<String> roles);
 
+    /** Approval transitions of a readable document, oldest first: {from, to, by, at} (dylext S5.25). */
+    default List<java.util.Map<String, Object>> transitions(String documentId, List<String> roles) {
+        return List.of();
+    }
+
     List<Map<String, Object>> list(List<String> statuses, List<String> roles);
 
     class NotFound extends RuntimeException {

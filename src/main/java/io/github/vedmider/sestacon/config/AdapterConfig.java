@@ -107,6 +107,12 @@ public class AdapterConfig {
     }
 
     @Bean
+    @ConditionalOnMissingBean(io.github.vedmider.sestacon.domain.port.out.TransitionStore.class)
+    io.github.vedmider.sestacon.domain.port.out.TransitionStore transitionStore(JdbcTemplate jdbcTemplate) {
+        return new io.github.vedmider.sestacon.adapter.out.store.PgTransitionStore(jdbcTemplate);
+    }
+
+    @Bean
     @ConditionalOnMissingBean(DocumentVersionStore.class)
     DocumentVersionStore documentVersionStore(JdbcTemplate jdbcTemplate) {
         return new PgDocumentVersionStore(jdbcTemplate);

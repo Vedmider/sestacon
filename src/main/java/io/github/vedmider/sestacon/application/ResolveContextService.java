@@ -63,7 +63,11 @@ public class ResolveContextService implements ResolveContextUseCase {
         return w.get().gap() ? "snapshot_gap" : null;   // null = reconciled, no gap
     }
 
-    private record Candidate(String docId, String matchedBy, String sectionPath, String text, double score) {
+    private record Candidate(String docId, String matchedBy, String sectionPath, String text, double score,
+                             Map<String, Object> sectionMeta) {
+        Candidate(String docId, String matchedBy, String sectionPath, String text, double score) {
+            this(docId, matchedBy, sectionPath, text, score, null);
+        }
     }
 
     @Override
@@ -93,8 +97,11 @@ public class ResolveContextService implements ResolveContextUseCase {
                             symbols, paths)) {
                         continue;
                     }
-                    for (DocumentContent.Part part : store.readableParts(e.getKey(), roles)) {
-                        ranked.add(new Candidate(e.getKey(), match, part.sectionPath(), part.content(), 1.0));
+                    for (DocumentStore.LinkedPart part : store.readableLinkedParts(e.getKey(), roles)) {
+                        if (part.metadata() == null || matches(match, part.metadata(), request.repoId(), symbols, paths)) {
+                            ranked.add(new Candidate(e.getKey(), match, part.sectionPath(), part.content(), 1.0,
+                                    part.metadata()));
+                        }
                     }
                 }
             }
@@ -148,7 +155,7 @@ public class ResolveContextService implements ResolveContextUseCase {
             String version = docVersions.computeIfAbsent(c.docId(), id -> versions.find(id)
                     .map(v -> v.docHash().substring(0, Math.min(12, v.docHash().length()))).orElse(null));
             Object type = m.get(KnowledgeLinks.DOC_TYPE);
-            String[] st = staleness(m, repoState);
+            String[] st = staleness(c.sectionMeta() != null ? c.sectionMeta() : m, repoState);   // per section
             worst = worse(worst, st[0]);
             sections.add(new Section(c.docId(), version, KnowledgeLinks.approval(m), type == null ? null
                     : String.valueOf(type), st[0], st[1], c.matchedBy(), c.docId(), c.sectionPath(),

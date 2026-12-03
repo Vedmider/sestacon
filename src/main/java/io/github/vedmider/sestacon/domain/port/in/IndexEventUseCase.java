@@ -25,6 +25,15 @@ public interface IndexEventUseCase {
 
     Result consume(Event event);
 
+    record Reconciled(String repoId, int documentsMarked) {
+    }
+
+    /** Full symbol ids linked by any document for the repo (dylext S5.25 gap reconciliation). */
+    List<String> linkedSymbols(String repoId);
+
+    /** Marks sections linking {@code missing} ids stale and clears the repo's gap. */
+    Reconciled reconcile(String repoId, String revision, List<String> missing);
+
     long lastSeq(String source);
 
     Map<String, Long> sourceCursors();

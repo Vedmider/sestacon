@@ -39,13 +39,14 @@ public class IndexEventService implements IndexEventUseCase {
         if (!drift.recordEvent(e.sourceOrDefault(), e.eventId(), e.seq(), e.repoId())) {
             return new Result(e.eventId(), "duplicate", 0, 0, false);
         }
+        // S5.25: a gap stays until a reconciliation; a later continuous event cannot see the renames it missed
         boolean gap = drift.watermark(e.repoId())
-                .map(w -> !Objects.equals(w.lastSnapshotId(), e.previousSnapshotId()))
+                .map(w -> w.gap() || !Objects.equals(w.lastSnapshotId(), e.previousSnapshotId()))
                 .orElse(e.previousSnapshotId() != null);
-        int marked = 0;
-        int rebound = 0;
-        for (Map.Entry<String, Map<String, Object>> doc : store.symbolLinkedDocumentsForReconciliation().entrySet()) {
-            List<String> links = KnowledgeLinks.list(doc.getValue(), KnowledgeLinks.SYMBOLS);
+        java.util.Set<String> markedDocs = new java.util.HashSet<>();
+        java.util.Set<String> reboundDocs = new java.util.HashSet<>();
+        for (DocumentStore.LinkedChunk chunk : store.symbolLinkedChunksForReconciliation()) {
+            List<String> links = KnowledgeLinks.list(chunk.metadata(), KnowledgeLinks.SYMBOLS);
             List<String> updated = new ArrayList<>(links);
             List<String> reasons = new ArrayList<>();
             for (Rename r : e.renamed() == null ? List.<Rename>of() : e.renamed()) {
@@ -71,11 +72,13 @@ public class IndexEventService implements IndexEventUseCase {
             set.put(KnowledgeLinks.STALE_REASON, String.join("; ", reasons));
             if (!updated.equals(links)) {
                 set.put(KnowledgeLinks.SYMBOLS, updated);
-                rebound++;
+                reboundDocs.add(chunk.documentId());
             }
-            store.mergeMetadata(doc.getKey(), set);
-            marked++;
+            store.mergeChunkMetadata(chunk.id(), chunk.documentId(), set);   // S5.25: only the linking section
+            markedDocs.add(chunk.documentId());
         }
+        int marked = markedDocs.size();
+        int rebound = reboundDocs.size();
         drift.saveWatermark(new DriftStore.Watermark(e.repoId(), e.seq(), e.snapshotId(), e.revision(), gap));
         if (marked > 0) {
             answerCache.invalidateAll();
@@ -97,6 +100,48 @@ public class IndexEventService implements IndexEventUseCase {
             }
         }
         return out;
+    }
+
+    @Override
+    public List<String> linkedSymbols(String repoId) {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        for (DocumentStore.LinkedChunk chunk : store.symbolLinkedChunksForReconciliation()) {
+            for (String l : KnowledgeLinks.list(chunk.metadata(), KnowledgeLinks.SYMBOLS)) {
+                if (l.startsWith(repoId + ":")) {
+                    out.add(l);
+                } else if (l.startsWith("repo://" + repoId + "/")) {
+                    out.add(l);
+                }
+            }
+        }
+        return new ArrayList<>(out);
+    }
+
+    @Override
+    @Transactional
+    public Reconciled reconcile(String repoId, String revision, List<String> missing) {
+        if (blank(repoId)) {
+            throw new IllegalArgumentException("reconcile needs repoId");
+        }
+        java.util.Set<String> marked = new java.util.HashSet<>();
+        for (DocumentStore.LinkedChunk chunk : store.symbolLinkedChunksForReconciliation()) {
+            List<String> links = KnowledgeLinks.list(chunk.metadata(), KnowledgeLinks.SYMBOLS);
+            List<String> reasons = hits(links, missing, repoId, "symbol missing after snapshot gap: ");
+            if (reasons.isEmpty()) {
+                continue;
+            }
+            Map<String, Object> set = new LinkedHashMap<>();
+            set.put(KnowledgeLinks.STALENESS, KnowledgeLinks.POTENTIALLY_STALE);
+            set.put(KnowledgeLinks.STALE_REASON, String.join("; ", reasons));
+            store.mergeChunkMetadata(chunk.id(), chunk.documentId(), set);
+            marked.add(chunk.documentId());
+        }
+        drift.watermark(repoId).ifPresent(w -> drift.saveWatermark(new DriftStore.Watermark(w.repo(), w.lastSeq(),
+                w.lastSnapshotId(), revision == null || revision.isBlank() ? w.lastRevision() : revision, false)));
+        if (!marked.isEmpty()) {
+            answerCache.invalidateAll();
+        }
+        return new Reconciled(repoId, marked.size());
     }
 
     @Override

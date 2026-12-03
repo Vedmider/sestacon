@@ -161,4 +161,65 @@ class IndexEventsE2EIT {
         assertThat(post("/api/events", event(5, "g5", "s5", "s4", ""), null).getStatusCode().value()).isEqualTo(403);
         assertThat(post("/api/events", "{\"eventId\":\"x\"}", "indexer").getStatusCode().value()).isEqualTo(400);
     }
+
+    /** Authored from dylext specs/S5.25-knowledge-lifecycle-drift.md (UC-G25.1 with S4.8 rebinding). */
+    @Test
+    void aRenameRebindsAndMarksOnlyTheSectionThatLinksTheSymbol() throws Exception {
+        String a = "r:src/p/A.java:p.A#alpha()";
+        String b = "r:src/p/B.java:p.B#beta()";
+        String b2 = "r:src/p/B.java:p.B#gamma()";
+        assertThat(post("/api/documents", "[{\"documentId\":\"sec.md\",\"sectionPath\":\"Alpha\",\"content\":"
+                + "\"alpha\",\"metadata\":{\"symbols\":[\"" + a + "\"]}},{\"documentId\":\"sec.md\",\"sectionPath\":"
+                + "\"Beta\",\"content\":\"beta\",\"metadata\":{\"symbols\":[\"" + b + "\"]}}]", null)
+                .getStatusCode().value()).isEqualTo(200);
+        send(event(1, "x1", "s1", null, ""));
+
+        send(event(2, "x2", "s2", "s1", ",\"renamed\":[{\"from\":\"" + b + "\",\"to\":\"" + b2 + "\"}]"));
+
+        JsonNode byNew = resolve(b2);
+        assertThat(byNew.path("sections")).extracting(x -> x.path("sectionPath").asText()).containsExactly("Beta");
+        assertThat(byNew.path("sections").get(0).path("stalenessStatus").asText()).isEqualTo("potentially_stale");
+        JsonNode alpha = resolve(a);
+        assertThat(alpha.path("sections")).extracting(x -> x.path("sectionPath").asText())
+                .as("the other section keeps its own link").containsExactly("Alpha");
+        assertThat(alpha.path("sections").get(0).path("stalenessStatus").asText()).isEqualTo("fresh");
+    }
+
+    /** Authored from dylext specs/S5.25-knowledge-lifecycle-drift.md (UC-G25.3). */
+    @Test
+    void aGapStaysUnverifiedUntilAReconciliationMarksTheMissedChanges() throws Exception {
+        String kept = "r:src/p/K.java:p.K#keep()";
+        String lost = "r:src/p/L.java:p.L#lost()";
+        doc("k.md", kept);
+        doc("l.md", lost);
+        send(event(1, "r1", "s1", null, ""));
+        send(event(3, "r3", "s3", "s2", ""));
+        send(event(4, "r4", "s4", "s3", ""));
+
+        assertThat(resolve(kept).path("sections").get(0).path("staleReason").asText())
+                .as("a continuous event after a gap does not make missed renames visible").isEqualTo("snapshot_gap");
+
+        JsonNode links = JSON.readTree(rest.exchange("/api/events/links?repoId=r", HttpMethod.GET,
+                new HttpEntity<>(rolesOnly("indexer")), String.class).getBody());
+        assertThat(links.path("symbols")).extracting(JsonNode::asText).contains(kept, lost);
+
+        JsonNode done = JSON.readTree(post("/api/events/reconcile", "{\"repoId\":\"r\",\"revision\":\"rev-x\","
+                + "\"missing\":[\"" + lost + "\"]}", "indexer").getBody());
+        assertThat(done.path("documentsMarked").asInt()).isEqualTo(1);
+
+        JsonNode l = resolve(lost).path("sections").get(0);
+        assertThat(l.path("stalenessStatus").asText()).isEqualTo("potentially_stale");
+        assertThat(l.path("staleReason").asText()).contains("missing after snapshot gap");
+        assertThat(resolve(kept).path("sections").get(0).path("stalenessStatus").asText()).isEqualTo("fresh");
+        assertThat(JSON.readTree(rest.getForObject("/api/events/watermark", String.class)).path("repos").path("r")
+                .path("gap").asBoolean()).isFalse();
+        assertThat(post("/api/events/reconcile", "{\"repoId\":\"r\",\"missing\":[]}", null).getStatusCode().value())
+                .isEqualTo(403);
+    }
+
+    private static HttpHeaders rolesOnly(String roles) {
+        HttpHeaders h = new HttpHeaders();
+        h.add("X-Roles", roles);
+        return h;
+    }
 }

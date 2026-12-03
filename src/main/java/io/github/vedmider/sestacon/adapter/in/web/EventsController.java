@@ -46,6 +46,39 @@ public class EventsController {
         }
     }
 
+    public record ReconcileRequest(String repoId, String revision, java.util.List<String> missing) {
+    }
+
+    @GetMapping("/links")
+    @Operation(summary = "Linked symbols of a repo", description = "Full symbol ids any document links for repoId, "
+            + "for gap reconciliation (dylext S5.25). Requires the indexer role.")
+    public Map<String, Object> links(@RequestParam("repoId") String repoId,
+                                     @RequestHeader(value = "X-Roles", required = false) String roles) {
+        requireRole(roles);
+        return Map.of("repoId", repoId, "symbols", events.linkedSymbols(repoId));
+    }
+
+    @PostMapping("/reconcile")
+    @Operation(summary = "Reconcile a snapshot gap", description = "Marks sections linking a missing symbol "
+            + "potentially_stale and clears the repo's gap. Requires the indexer role.")
+    public IndexEventUseCase.Reconciled reconcile(@RequestBody ReconcileRequest request,
+                                                  @RequestHeader(value = "X-Roles", required = false) String roles) {
+        requireRole(roles);
+        try {
+            return events.reconcile(request == null ? null : request.repoId(), request == null ? null
+                    : request.revision(), request == null || request.missing() == null ? java.util.List.of()
+                    : request.missing());
+        } catch (IllegalArgumentException bad) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, bad.getMessage());
+        }
+    }
+
+    private void requireRole(String roles) {
+        if (!RoleHeader.parse(roles).contains(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the " + role + " role is required");
+        }
+    }
+
     @GetMapping("/watermark")
     @Operation(summary = "Reconciliation cursor", description = "lastSeq = highest processed event seq of `source` "
             + "(default dylext; the relay cursor), every source's cursor and the per-repo watermarks.")

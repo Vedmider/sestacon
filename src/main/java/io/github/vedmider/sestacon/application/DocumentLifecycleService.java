@@ -107,8 +107,66 @@ public class DocumentLifecycleService implements DocumentLifecycleUseCase {
         } catch (DocumentStore.DeleteNotPermittedException e) {
             throw new NotFound(documentId);
         }
+        String by = String.join(",", roles == null ? List.of() : roles);
+        recorded(documentId, from, target, by);
+        if (superseded != null) {
+            recorded(superseded, KnowledgeLinks.APPROVED, KnowledgeLinks.HISTORICAL, by);
+        }
         answerCache.invalidateAll();
         return new Transition(documentId, from, target, superseded);
+    }
+
+    private io.github.vedmider.sestacon.domain.port.out.DocumentVersionStore versions;
+    private io.github.vedmider.sestacon.domain.port.out.TransitionStore transitions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStores(io.github.vedmider.sestacon.domain.port.out.DocumentVersionStore versions,
+                   io.github.vedmider.sestacon.domain.port.out.TransitionStore transitions) {
+        this.versions = versions;
+        this.transitions = transitions;
+    }
+
+    // S5.25: the version store must describe the promoted state, or an identical re-ingest looks like a change.
+    private void recorded(String documentId, String from, String to, String by) {
+        if (versions != null) {
+            java.util.LinkedHashMap<String, String> sections = new java.util.LinkedHashMap<>();
+            long size = 0;
+            int i = 0;
+            // chunk ingest keys sections "<ordinal>:<path>", file ingest by path: keep the document's own scheme
+            boolean ordinal = versions.find(documentId).map(v -> !v.sectionHashes().isEmpty()
+                    && v.sectionHashes().keySet().stream().allMatch(k -> k.matches("\\d+:.*"))).orElse(true);
+            for (io.github.vedmider.sestacon.domain.model.DocumentChunk c : store.storedChunks(documentId)) {
+                sections.put(ordinal ? i++ + ":" + c.sectionPath() : c.sectionPath(), io.github.vedmider.sestacon.domain.model.ContentHash
+                        .ofSection(c.content(), c.aclTags(), c.metadata()));
+                size += c.content().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            }
+            if (!sections.isEmpty()) {
+                versions.record(documentId, io.github.vedmider.sestacon.domain.model.ContentHash.ofChunks(
+                        new java.util.ArrayList<>(sections.values())), size, sections);
+            }
+        }
+        if (transitions != null) {
+            transitions.record(documentId, from, to, by);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> transitions(String documentId, List<String> roles) {
+        if (store.documentMetadata(List.of(documentId)).get(documentId) == null || !store.isReadable(documentId, roles)) {
+            throw new NotFound(documentId);
+        }
+        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        if (transitions != null) {
+            for (var r : transitions.list(documentId)) {
+                Map<String, Object> m = new java.util.LinkedHashMap<>();
+                m.put("from", r.from());
+                m.put("to", r.to());
+                m.put("by", r.by());
+                m.put("at", r.at().toString());
+                out.add(m);
+            }
+        }
+        return out;
     }
 
     @Override

@@ -63,6 +63,14 @@ public class LifecycleController {
                 RoleHeader.parse(roles)));
     }
 
+    @GetMapping("/{documentId}/transitions")
+    @Operation(summary = "Approval history", description = "Who moved the document between approval states and "
+            + "when, oldest first. 404 unknown or not readable.")
+    public List<Map<String, Object>> transitions(@PathVariable String documentId,
+                                                 @RequestHeader(value = "X-Roles", required = false) String roles) {
+        return guarded(() -> lifecycle.transitions(documentId, RoleHeader.parse(roles)));
+    }
+
     @GetMapping
     @Operation(summary = "List documents by approval status", description = "Readable documents whose status is "
             + "in approvalStatus (comma list, default working).")

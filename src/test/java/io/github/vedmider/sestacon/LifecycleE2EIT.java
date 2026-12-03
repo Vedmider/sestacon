@@ -170,4 +170,25 @@ class LifecycleE2EIT {
         assertThat(r.getBody()).contains("search_symbols");
         assertThat(retrieved("zorblax rotation", null)).containsExactly("guide.md");
     }
+
+    /** Authored from dylext specs/S5.25-knowledge-lifecycle-drift.md (UC-G25.2). */
+    @Test
+    void promotionRefreshesHashesAndRecordsTransition() throws Exception {
+        String draft = "[{\"documentId\":\"pr.md\",\"sectionPath\":\"S\",\"content\":\"zorblax draft text\","
+                + "\"metadata\":{\"approvalStatus\":\"%s\"}}]";
+        assertThat(status(HttpMethod.POST, "/api/documents", draft.formatted("working"), null)).isEqualTo(200);
+        assertThat(status(HttpMethod.POST, "/api/documents/pr.md/promote", "{\"to\":\"approved\"}", "eng")).isEqualTo(200);
+
+        JsonNode again = JSON.readTree(call(HttpMethod.POST, "/api/documents", draft.formatted("approved"), null).getBody());
+        assertThat(again.path("changes").get(0).path("status").asText())
+                .as("identical to the promoted state").isEqualTo("UNCHANGED");
+
+        JsonNode transitions = JSON.readTree(call(HttpMethod.GET, "/api/documents/pr.md/transitions", null, null).getBody());
+        assertThat(transitions).hasSize(1);
+        assertThat(transitions.get(0).path("from").asText()).isEqualTo("working");
+        assertThat(transitions.get(0).path("to").asText()).isEqualTo("approved");
+        assertThat(transitions.get(0).path("by").asText()).isEqualTo("eng");
+        assertThat(transitions.get(0).path("at").asText()).isNotBlank();
+        assertThat(status(HttpMethod.GET, "/api/documents/none.md/transitions", null, null)).isEqualTo(404);
+    }
 }

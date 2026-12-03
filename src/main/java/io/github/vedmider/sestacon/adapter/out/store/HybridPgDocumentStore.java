@@ -88,13 +88,37 @@ public class HybridPgDocumentStore implements DocumentStore {
     public java.util.Map<String, java.util.Map<String, Object>> linkedDocuments(List<String> roles) {
         java.util.Map<String, java.util.Map<String, Object>> out = new java.util.LinkedHashMap<>();
         jdbc.query("""
-                SELECT DISTINCT ON (document_id) document_id, metadata::text AS metadata FROM rag_chunks
+                SELECT document_id, metadata::text AS metadata FROM rag_chunks
                 WHERE (metadata ?? 'symbols' OR metadata ?? 'paths') AND allowed_roles && ?::text[]
                 ORDER BY document_id, id""",
-                (org.springframework.jdbc.core.RowCallbackHandler) rs ->
-                        out.put(rs.getString("document_id"), fromJson(rs.getString("metadata"))),
+                (org.springframework.jdbc.core.RowCallbackHandler) rs -> mergeLinks(out,
+                        rs.getString("document_id"), fromJson(rs.getString("metadata"))),
                 toPgArray(withPublic(roles)));
         return out;
+    }
+
+    // Document metadata = its first linked chunk's, with the symbols/paths of every chunk (S5.25: per-section links).
+    private static void mergeLinks(java.util.Map<String, java.util.Map<String, Object>> out, String doc,
+                                   java.util.Map<String, Object> chunk) {
+        java.util.Map<String, Object> m = out.computeIfAbsent(doc, d -> new java.util.LinkedHashMap<>(chunk));
+        for (String key : List.of(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.SYMBOLS, "paths")) {
+            java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>(
+                    io.github.vedmider.sestacon.domain.model.KnowledgeLinks.list(m, key));
+            all.addAll(io.github.vedmider.sestacon.domain.model.KnowledgeLinks.list(chunk, key));
+            if (!all.isEmpty()) {
+                m.put(key, new ArrayList<>(all));
+            }
+        }
+    }
+
+    @Override
+    public List<LinkedPart> readableLinkedParts(String documentId, List<String> roles) {
+        return jdbc.query("""
+                SELECT section_path, content, metadata::text AS metadata FROM rag_chunks
+                WHERE document_id = ? AND allowed_roles && ?::text[] ORDER BY id""",
+                (rs, i) -> new LinkedPart(rs.getString("section_path"), rs.getString("content"),
+                        fromJson(rs.getString("metadata"))),
+                documentId, toPgArray(withPublic(roles)));
     }
 
     @Override
@@ -117,6 +141,29 @@ public class HybridPgDocumentStore implements DocumentStore {
                 (org.springframework.jdbc.core.RowCallbackHandler) rs ->
                         out.put(rs.getString("document_id"), fromJson(rs.getString("metadata"))));
         return out;
+    }
+
+    @Override
+    public List<io.github.vedmider.sestacon.domain.model.DocumentChunk> storedChunks(String documentId) {
+        return jdbc.query("SELECT section_path, content, metadata::text AS metadata, allowed_roles FROM rag_chunks "
+                        + "WHERE document_id = ? ORDER BY id",
+                (rs, i) -> new io.github.vedmider.sestacon.domain.model.DocumentChunk(documentId,
+                        rs.getString("section_path"), rs.getString("content"), fromJson(rs.getString("metadata")),
+                        java.util.Arrays.asList((String[]) rs.getArray("allowed_roles").getArray())), documentId);
+    }
+
+    @Override
+    public List<LinkedChunk> symbolLinkedChunksForReconciliation() {
+        return jdbc.query("SELECT id, document_id, metadata::text AS metadata FROM rag_chunks "
+                        + "WHERE metadata ?? 'symbols' ORDER BY document_id, id",
+                (rs, i) -> new LinkedChunk(rs.getLong("id"), rs.getString("document_id"),
+                        fromJson(rs.getString("metadata"))));
+    }
+
+    @Override
+    public int mergeChunkMetadata(long chunkId, String documentId, java.util.Map<String, Object> values) {
+        return chunkId < 0 ? mergeMetadata(documentId, values)
+                : jdbc.update("UPDATE rag_chunks SET metadata = metadata || ?::jsonb WHERE id = ?", toJson(values), chunkId);
     }
 
     @Override

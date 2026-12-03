@@ -105,6 +105,26 @@ public interface DocumentStore {
         return java.util.Map.of();
     }
 
+    /** Every chunk of a document as stored, in order, ignoring RBAC: version bookkeeping only (dylext S5.25). */
+    default List<io.github.vedmider.sestacon.domain.model.DocumentChunk> storedChunks(String documentId) {
+        return List.of();
+    }
+
+    /** One chunk with symbol links, for per-section reconciliation (dylext S5.25). */
+    record LinkedChunk(long id, String documentId, java.util.Map<String, Object> metadata) {
+    }
+
+    /** Every chunk with symbol links, ignoring RBAC: system reconciliation only. */
+    default List<LinkedChunk> symbolLinkedChunksForReconciliation() {
+        return symbolLinkedDocumentsForReconciliation().entrySet().stream()
+                .map(e -> new LinkedChunk(-1, e.getKey(), e.getValue())).toList();
+    }
+
+    /** Merges {@code values} into one chunk's metadata ({@code id < 0}: every chunk of the document). */
+    default int mergeChunkMetadata(long chunkId, String documentId, java.util.Map<String, Object> values) {
+        return mergeMetadata(documentId, values);
+    }
+
     /** Merges {@code values} into the metadata of every chunk of a document (S4.8). */
     default int mergeMetadata(String documentId, java.util.Map<String, Object> values) {
         return 0;
@@ -124,6 +144,15 @@ public interface DocumentStore {
     default java.util.Map<String, java.util.Map<String, Object>> listDocuments(List<String> statuses,
                                                                             List<String> roles) {
         return java.util.Map.of();
+    }
+
+    /** A readable chunk with its own metadata, so links can be matched per section (dylext S5.25). */
+    record LinkedPart(String sectionPath, String content, java.util.Map<String, Object> metadata) {
+    }
+
+    default List<LinkedPart> readableLinkedParts(String documentId, List<String> roles) {
+        return readableParts(documentId, roles).stream().map(p -> new LinkedPart(p.sectionPath(), p.content(), null))
+                .toList();
     }
 
     /** The chunks of a document readable by roles, in document order (S4.6). */
