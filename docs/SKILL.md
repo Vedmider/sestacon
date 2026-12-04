@@ -37,7 +37,7 @@ Endpoints:
 
 ## When NOT to use it
 
-- "Where is method/class X in the code?" → use **code-memory** (fuzzy) or **Dylext** (exact).
+- "Where is method/class X in the code?" → use **Dylext** (`search_symbols`, exact or semantic).
 - You need an exact source span, a symbol's body, callers/tests, or uncommitted edits → **Dylext**.
 - Arbitrary text/regex, logs, config, or unindexed files → use **grep/ripgrep**.
 - The knowledge isn't in the ingested documents → Sestacon only knows what's been ingested; don't
@@ -53,10 +53,10 @@ Endpoints:
 4. If retrieval returns nothing, the KB may be empty/ephemeral (dev) — ingest first, or the topic
    simply isn't documented; say so rather than inventing.
 
-## Fits with the other two apps
+## Fits with the other apps
 
-concept/docs → **Sestacon** · fuzzy "where is the code" → **code-memory** · exact code + live edits →
-**Dylext**. In the unified setup, Dylext's `explain` tool delegates here.
+concept/docs → **Sestacon** · exact code + live edits → **Dylext**. Agents reach both through the gateway
+(`:18070/mcp`): its `search_knowledge`, `resolve_context` and `get_document` tools call Sestacon.
 
 
 ---
@@ -92,4 +92,4 @@ let replace supersede. There is no version history (by design); if you need an a
 outside Sestacon.
 
 Skip this and the AI will navigate code blind to intent — exactly the orientation step a human never
-skips. The code-location tools (code-memory, Dylext) tell you *where*; this tells you *why*.
+skips. Dylext tells you *where*; this tells you *why*.

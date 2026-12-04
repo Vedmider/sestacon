@@ -23,9 +23,7 @@ learning path, suitable for self-study or teaching.
 - [Extending](technical/extending.md) — swap the LLM/embedding model, add guardrails, tune retrieval
 
 ## Other
-- [Implementation Plan](Sestacon-plan.md) — original design/plan document.
-- [Learning Materials](learning/README.md) — knowledge base on the concepts, the two-app
-  architecture, decisions (ADRs), and real-world systems (Aider, Cursor, Cody, …) these apps build on.
+- How Sestacon fits with Dylext and the gateway: `../../dylext-gateway/AGENTS.md`.
 
 ---
 
