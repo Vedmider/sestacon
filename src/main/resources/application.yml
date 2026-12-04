@@ -42,6 +42,10 @@ server:
   port: 8080
 
 app:
+  security:
+    # dylext S5.32 UC-G32.1: when set, /api/** needs X-Sestacon-Token (the gateway's gateway.providers.sestacon-token)
+    internal-token: ${SESTACON_INTERNAL_TOKEN:}
+    loopback-bypass: ${SESTACON_LOOPBACK_BYPASS:true}
   rag:
     top-k: 4
     system-prompt: >-

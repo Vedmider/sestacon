@@ -19,6 +19,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.util.LinkedMultiValueMap;
@@ -157,6 +158,35 @@ class LifecycleE2EIT {
                 .path("documentId").asText()).isEqualTo("secret.md");
         assertThat(status(HttpMethod.POST, "/api/documents/secret.md/promote", "{}", "BOARD")).isEqualTo(200);
         assertThat(retrieved("zorblax secret v2", null)).isEmpty();
+    }
+
+    @Test
+    void anUnreadableDocumentAnswersExactlyLikeAnUnknownOneAndATakenIdLikeAReadableOne() throws Exception {
+        assertThat(status(HttpMethod.POST, "/api/documents/hidden.md/working",
+                "{\"content\":\"# H\\nzorblax hidden\",\"aclTags\":[\"BOARD\"]}", "BOARD")).isEqualTo(200);
+        assertThat(status(HttpMethod.POST, "/api/documents/open.md/working", "{\"content\":\"# O\\nzorblax open\"}",
+                null)).isEqualTo(200);
+        for (String[] call : new String[][]{{"PUT", "/working", "{\"content\":\"# x\\nzorblax\"}"},
+                {"POST", "/promote", "{}"}, {"GET", "/transitions", null}}) {
+            HttpMethod m = HttpMethod.valueOf(call[0]);
+            ResponseEntity<String> hidden = call(m, "/api/documents/hidden.md" + call[1], call[2], null);
+            ResponseEntity<String> unknown = call(m, "/api/documents/nosuch.md" + call[1], call[2], null);
+            assertThat(hidden.getStatusCode()).as(call[0] + call[1]).isEqualTo(unknown.getStatusCode());
+            assertThat(opaque(hidden.getBody(), "hidden.md")).as(call[0] + call[1])
+                    .isEqualTo(opaque(unknown.getBody(), "nosuch.md"));
+        }
+        ResponseEntity<String> takenHidden = call(HttpMethod.POST, "/api/documents/hidden.md/working",
+                "{\"content\":\"# x\\nzorblax\"}", null);
+        ResponseEntity<String> takenOpen = call(HttpMethod.POST, "/api/documents/open.md/working",
+                "{\"content\":\"# x\\nzorblax\"}", null);
+        assertThat(takenHidden.getStatusCode().value()).isEqualTo(409);
+        assertThat(opaque(takenHidden.getBody(), "hidden.md")).isEqualTo(opaque(takenOpen.getBody(), "open.md"));
+    }
+
+    private static String opaque(String body, String id) throws Exception {
+        ObjectNode n = (ObjectNode) JSON.readTree(body);
+        n.remove("timestamp");
+        return n.toString().replace(id, "<id>");
     }
 
     @Test
