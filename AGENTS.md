@@ -64,7 +64,7 @@ is authored once in:
   **This is the policy. Load it and follow it.**
 
 One-line version: **concept / "what / why / which" grounded in your docs → Sestacon.** For "where is
-method X", exact code spans, or uncommitted edits, that's **Dylext** / code-memory — not this.
+method X", exact code spans, or uncommitted edits, that's **Dylext** — not this.
 
 ## Two ways to adopt the policy
 

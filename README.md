@@ -30,9 +30,18 @@ Use it to answer:
 - "Answer this question using only our docs." → RAG answer (via the chat path) or raw grounded
   chunks (via the retrieve-only path, token-cheap for an agent that reasons itself).
 
-Not the right tool for: "where is method X defined", exact code spans, or uncommitted edits — that is
-code-memory (fuzzy code recall) and Dylext (exact code + live git). See
-`Dylext/docs/ARCHITECTURE-THREE-APPS.md` for how the three compose.
+Beyond plain RAG it is a **knowledge store for code work**:
+- **Lifecycle:** working drafts (`POST/PUT /api/documents/{id}/working`), promotion to approved/historical with an
+  audit trail; drafts are hidden from retrieval until approved.
+- **Code links:** a document can name symbols and paths; `POST /api/context/resolve` returns approved sections
+  linked to a task's target symbols/paths (repo-scoped, token-budgeted, oversized sections cut at a boundary).
+- **Freshness:** Dylext rename/delete events (relayed by the gateway) mark linked sections stale.
+- **Access:** per-document ACL tags matched against `X-Roles`; unreadable and unknown ids answer alike.
+- **Embedder for Dylext:** `POST /api/embed` (role `indexer`) serves the same local model for Dylext's
+  semantic symbol search. Code itself is never stored here (code-corpus ingest is rejected).
+
+Not the right tool for exact code, call graphs or uncommitted edits — that is Dylext. Agents normally reach both
+through the gateway (`:18070`); see `../dylext/docs/ARCHITECTURE.md`.
 
 ## Run locally (Docker)
 
@@ -52,11 +61,15 @@ curl -XPOST http://localhost:18080/api/chat -H 'Content-Type: application/json' 
 bash scripts/dev-local.sh down       # stop + wipe everything
 ```
 
-- **Defaults (no config):** local MiniLM embeddings (384-dim) · Groq LLM `openai/gpt-oss-20b` · `vector` retrieval · Redis cache · guardrails on. The only thing you provide is `OPENAI_API_KEY`.
+- **Defaults (no config):** local MiniLM embeddings (384-dim) · Groq LLM `openai/gpt-oss-20b` · hybrid
+  retrieval (vector + full text, reranked, relevance floor) · Redis cache · guardrails on. The only thing you
+  provide is `OPENAI_API_KEY` (and only for `/api/chat`).
+- **Behind the gateway:** set `SESTACON_INTERNAL_TOKEN` (= the gateway's `gateway.providers.sestacon-token`) and
+  `SESTACON_LOOPBACK_BYPASS=false`; `/api/**` then answers 401 to direct callers.
 - The embedding model (~87 MB) is **not** in git — the script downloads it on first run
   (or run `scripts/fetch-model.sh` yourself); the image is built with it baked in.
 - **Tuning (other options):** switch LLM, embeddings, or retrieval via env or
-  `scripts/config.sh` — e.g. `RETRIEVAL_MODE=hybrid`, `EMBEDDING_PROVIDER=openai`, or a
+  `scripts/config.sh` — e.g. `EMBEDDING_PROVIDER=openai`, or a
   local Ollama LLM with `LLM_MODEL=llama3.1 OPENAI_BASE_URL=http://host.docker.internal:11434`.
   See [Local Development](docs/user-guide/local-development.md).
 
