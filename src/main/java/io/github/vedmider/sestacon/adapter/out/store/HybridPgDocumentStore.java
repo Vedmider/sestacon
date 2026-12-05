@@ -56,15 +56,25 @@ public class HybridPgDocumentStore implements DocumentStore {
         return lexical;
     }
 
+    static final String INSERT_CHUNK = """
+            INSERT INTO rag_chunks (document_id, section_path, content, metadata,
+                                    allowed_roles, embedding)
+            VALUES (?, ?, ?, ?::jsonb, ?::text[], ?::vector)""";
+    static final int EMBED_BATCH = 32;
+
+    // dylext S5.31 UC-G31.5: one embedding call and one insert batch per EMBED_BATCH chunks
     @Override
     public void add(List<DocumentChunk> chunks) {
-        for (DocumentChunk c : chunks) {
-            jdbc.update("""
-                    INSERT INTO rag_chunks (document_id, section_path, content, metadata,
-                                            allowed_roles, embedding)
-                    VALUES (?, ?, ?, ?::jsonb, ?::text[], ?::vector)""",
-                    c.documentId(), c.sectionPath(), c.content(), toJson(withTokenCount(c)),
-                    toPgArray(c.aclTags()), toVector(embeddings.embed(c.content())));
+        for (int from = 0; from < chunks.size(); from += EMBED_BATCH) {
+            List<DocumentChunk> part = chunks.subList(from, Math.min(chunks.size(), from + EMBED_BATCH));
+            List<float[]> vectors = embeddings.embedAll(part.stream().map(DocumentChunk::content).toList());
+            List<Object[]> rows = new ArrayList<>();
+            for (int i = 0; i < part.size(); i++) {
+                DocumentChunk c = part.get(i);
+                rows.add(new Object[] {c.documentId(), c.sectionPath(), c.content(), toJson(withTokenCount(c)),
+                        toPgArray(c.aclTags()), toVector(vectors.get(i))});
+            }
+            jdbc.batchUpdate(INSERT_CHUNK, rows);
         }
     }
 
