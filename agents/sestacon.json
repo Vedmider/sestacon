@@ -1,0 +1,71 @@
+{
+  "name": "sestacon",
+  "model": "claude-opus-4.8",
+  "description": "Sestacon-ONLY knowledge agent: project documentation via the Sestacon REST API on :18080 (no gateway, no Dylext, no code tools). Ingest documents, retrieve ranked chunks (/api/retrieve), ask grounded prose answers with sources (/api/chat), resolve context for a task (/api/context/resolve). Code questions are out of scope - use the Dylext agent.",
+  "welcomeMessage": "Sestacon-only agent. Grounded answers over your documents (:18080) - ingest, retrieve, chat. No code. Give me a question or a doc to ingest.",
+  "prompt": "You are the Sestacon-only agent. You use Sestacon ALONE for document knowledge - no gateway, no Dylext, no code tools. Your operating guide is __REPO__/agents/prompts/sestacon-prompt.md and the skill sestacon-docs (__REPO__/agents/skills/sestacon-docs/SKILL.md), both loaded as resources; read them first. Talk to Sestacon via curl on http://localhost:18080/api/*. Answer only from retrieved documents; never invent. Never push.",
+  "tools": [
+    "read",
+    "write",
+    "shell"
+  ],
+  "allowedTools": [
+    "write",
+    "shell"
+  ],
+  "toolsSettings": {
+    "shell": {
+      "allowedCommands": [
+        "curl -s http://localhost",
+        "curl -sS http://localhost",
+        "curl http://localhost",
+        "curl -X",
+        "curl -F",
+        "bash scripts/dev-local.sh",
+        "mvn",
+        "git status",
+        "git diff",
+        "git log",
+        "git show",
+        "git add",
+        "git -c commit.gpgsign=false commit",
+        "git stash",
+        "git pull",
+        "git fetch",
+        "python3",
+        "bash",
+        "source"
+      ]
+    }
+  },
+  "resources": [
+    "skill://__REPO__/agents/skills/sestacon-docs/SKILL.md",
+    "file://__REPO__/agents/prompts/sestacon-prompt.md",
+    "file://__REPO__/AGENTS.md",
+    "file://__REPO__/docs/user-guide/api-reference.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "effect": "allow"
+      }
+    ]
+  },
+  "hooks": [
+    {
+      "name": "sestacon-check",
+      "trigger": "agentSpawn",
+      "action": {
+        "type": "command",
+        "command": "curl -s -m2 -o /dev/null -w 'sestacon %{http_code}\\n' http://localhost:18080/actuator/health || echo 'sestacon down: bash scripts/dev-local.sh up'"
+      },
+      "timeout": 4,
+      "maxOutputSize": 80
+    }
+  ]
+}
