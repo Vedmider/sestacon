@@ -13,7 +13,7 @@
 
     <groupId>io.github.vedmider</groupId>
     <artifactId>sestacon</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <name>sestacon</name>
     <description>Production-ready RAG application (Spring AI + pgvector)</description>
 

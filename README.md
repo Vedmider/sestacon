@@ -103,8 +103,10 @@ Measured example — wide-recall + lexical reranker vs none on this corpus: **MR
 reranker, which the `Reranker` port accepts as a drop-in, would be needed to move the numbers).
 The point: the harness decides on measurement, not belief.
 
-**Performance** (retrieve, no LLM; single host, warm JVM): p50 **57 ms** / p95 82 ms at concurrency 1;
-~56 req/s at concurrency 8. Ingest **16 docs/s**. Per-client rate limit 60 rpm by default.
+**Performance** (retrieve, no LLM; single shared host, warm JVM; older measurement): p50 57 ms / p95 82 ms at
+concurrency 1, ~56 req/s at concurrency 8. Ingest (1.0.1, local ONNX model on CPU): a 3.2 MB Markdown document
+(614 chunks) in 13-16 s, bound by the embedding model (~20 ms per chunk); small documents ~16 docs/s.
+Per-client rate limit 60 rpm by default.
 
 ## Documentation
 
@@ -189,9 +191,9 @@ Source-available under the [Business Source License 1.1](LICENSE) — © 2026 An
 You may read, build from source, modify, and make **non-production** use freely. Production use
 requires a commercial license until the Change Date, when each version converts to Apache-2.0.
 
-- Licensed Work: Sestacon v1.0.0
+- Licensed Work: Sestacon v1.0.1
 - Additional Use Grant: None
-- Change Date: 2029-12-04 (v1.0.0; each release sets its own, ~3 years out)
+- Change Date: 2029-12-05 (v1.0.1; each release sets its own, ~3 years out)
 - Change License: Apache License, Version 2.0
 
 See [`LICENSE`](LICENSE) for the full text.
